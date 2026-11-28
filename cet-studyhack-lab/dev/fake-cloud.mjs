@@ -60,6 +60,7 @@ export function createFakeCloud({ delayMs = 12 } = {}) {
   let lastContent = [];
   let eventsPosted = 0;
   const failedOnce = new Set();
+  const promptBySession = new Map();
   return {
     getLastContent() { return lastContent; },
     getEventsPosted() { return eventsPosted; },
@@ -72,12 +73,14 @@ export function createFakeCloud({ delayMs = 12 } = {}) {
         eventsPosted += 1;
         lastContent = body?.events?.[0]?.content || [];
         lastPrompt = lastContent.find(block => block?.type === 'text')?.text || '';
+        const sessionId = path.match(/\/sessions\/([^/]+)\/events$/)?.[1];
+        if (sessionId) promptBySession.set(sessionId, lastPrompt);
         return { id: 'evt_user' };
       }
       return { data: [], has_more: false };
     },
     async findResources() { return []; },
-    openStream(_sessionId, { signal } = {}) {
+    openStream(sessionId, { signal } = {}) {
       const encoder = new TextEncoder();
       let frames = null;
       let idx = 0;
@@ -89,7 +92,15 @@ export function createFakeCloud({ delayMs = 12 } = {}) {
       const body = new ReadableStream({
         async pull(controller) {
           if (frames === null) {
-            const prompt = lastPrompt;
+            const prompt = promptBySession.get(sessionId) ?? lastPrompt;
+            if (prompt.includes('HANGTEST')) {
+              await new Promise(resolve => {
+                if (cancelled) resolve();
+                else signal?.addEventListener('abort', resolve, { once: true });
+              });
+              try { controller.close(); } catch { /* closed */ }
+              return;
+            }
             if (prompt.includes('FAILTEST') && !failedOnce.has(prompt)) {
               failedOnce.add(prompt);
               frames = failureFrames();

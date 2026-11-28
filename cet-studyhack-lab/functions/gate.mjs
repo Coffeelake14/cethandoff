@@ -141,6 +141,7 @@ export function createAiGate({
       return {
         ok: true,
         requestId: reservation.reservation_id,
+        visitorId: auth.visitorId,
         async settle(details) {
           if (settled) return;
           settled = true;

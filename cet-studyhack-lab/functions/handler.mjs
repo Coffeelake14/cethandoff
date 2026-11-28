@@ -53,6 +53,15 @@ const MAX_CONCURRENT = 4;
 const RATE_WINDOW_MS = 600000;
 const RATE_MAX = 12;
 const MODULE_KEYS = ['listening', 'reading', 'writing', 'translation'];
+const PAID_ACTIONS = new Set(['train', 'explain', 'scan', 'grade', 'recommend']);
+const BODY_LIMITS = Object.freeze({
+  train: 128 * 1024,
+  explain: 64 * 1024,
+  transfer: 16 * 1024,
+  scan: 6_500_000,
+  grade: 128 * 1024,
+  recommend: 64 * 1024,
+});
 const EXPLAIN_SECTIONS = ['translation', 'vocab', 'grammar'];
 const WRITING_ERROR_TYPES = new Set(['spelling', 'grammar', 'word_choice', 'collocation', 'structure', 'coherence', 'punctuation', 'content']);
 const TRANSLATION_ERROR_TYPES = new Set(['omission', 'misread', 'grammar', 'word_choice', 'expression', 'punctuation', 'content']);
@@ -167,6 +176,55 @@ function clientIp(request) {
   const fwd = request.headers.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim().slice(0, 64) || 'unknown';
   return request.headers.get('x-real-ip')?.slice(0, 64) || 'unknown';
+}
+
+function bodyError(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+async function readJsonBody(request, maxBytes) {
+  const declared = request.headers.get('content-length');
+  if (declared !== null) {
+    const length = Number(declared);
+    if (!Number.isSafeInteger(length) || length < 0) throw bodyError('invalid_request_body');
+    if (length > maxBytes) {
+      try { await request.body?.cancel(); } catch { /* ignore */ }
+      throw bodyError('body_too_large');
+    }
+  }
+  if (!request.body) throw bodyError('invalid_request_body');
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch { /* ignore */ }
+        throw bodyError('body_too_large');
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error?.code === 'body_too_large') throw error;
+    throw bodyError('invalid_request_body');
+  } finally {
+    try { reader.releaseLock(); } catch { /* ignore */ }
+  }
+  if (!chunks.length) throw bodyError('invalid_request_body');
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw bodyError('invalid_request_body');
+  }
 }
 
 const bandOf = score => (score >= 11 ? 'high' : score >= 8 ? 'mid' : 'low');
@@ -540,7 +598,7 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
     const hash = await crypto.subtle.digest('SHA-256', bytes);
     return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
   }
-  function cachedStream(result) {
+  function cachedStream(result, requestId) {
     const encoder = new TextEncoder();
     const body = new ReadableStream({
       start(controller) {
@@ -553,12 +611,19 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
     });
     return new Response(body, {
       headers: {
+        ...(requestId ? { 'X-Request-Id': requestId } : {}),
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-store, no-transform',
         'Connection': 'keep-alive',
         'X-Accel-Buffering': 'no',
       },
     });
+  }
+
+  function readJsonError(error, invalidMessage) {
+    return error?.code === 'body_too_large'
+      ? jsonError('request_too_large', '请求内容过大，请精简后重试。', 413)
+      : jsonError('invalid_request', invalidMessage, 400);
   }
 
   function checkRate(ip) {
@@ -842,7 +907,8 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
 
   async function train(request) {
     let payload;
-    try { payload = await request.json(); } catch { return jsonError('invalid_request', '请输入有效的作答内容。', 400); }
+    try { payload = await readJsonBody(request, BODY_LIMITS.train); }
+    catch (error) { return readJsonError(error, '请输入有效的作答内容。'); }
     const level = payload?.level === 'CET6' ? 'CET6' : 'CET4';
     const material = payload?.material;
     const sentences = cleanSentences(material?.sentences);
@@ -878,7 +944,8 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
 
   async function explain(request) {
     let payload;
-    try { payload = await request.json(); } catch { return jsonError('invalid_request', '请输入有效的文本内容。', 400); }
+    try { payload = await readJsonBody(request, BODY_LIMITS.explain); }
+    catch (error) { return readJsonError(error, '请输入有效的文本内容。'); }
     const section = typeof payload?.section === 'string' ? payload.section : '';
     if (!EXPLAIN_SECTIONS.includes(section)) return jsonError('invalid_section', '未知的解析类型。', 400);
     const level = payload?.level === 'CET6' ? 'CET6' : 'CET4';
@@ -906,7 +973,8 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
 
   async function transfer(request) {
     let payload;
-    try { payload = await request.json(); } catch { return jsonError('invalid_request', '无效请求。', 400); }
+    try { payload = await readJsonBody(request, BODY_LIMITS.transfer); }
+    catch (error) { return readJsonError(error, '无效请求。'); }
     const errorType = typeof payload?.errorType === 'string' ? payload.errorType : '';
     const seed = Number(payload?.seed) || 0;
     const item = pickTransfer(errorType, seed);
@@ -915,7 +983,8 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
 
   async function scan(request) {
     let payload;
-    try { payload = await request.json(); } catch { return jsonError('invalid_request', '请输入有效的图片。', 400); }
+    try { payload = await readJsonBody(request, BODY_LIMITS.scan); }
+    catch (error) { return readJsonError(error, '请输入有效的图片。'); }
     const target = ['writing', 'translation', 'reading'].includes(payload?.target) ? payload.target : '';
     if (!target) return jsonError('invalid_target', '请选择识别对象（阅读、写作或翻译）。', 400);
     const level = payload?.level === 'CET6' ? 'CET6' : 'CET4';
@@ -926,17 +995,24 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
     if (!image) return jsonError('invalid_image', '图片格式无效，请上传 JPG / PNG / WebP 照片。', 400);
     const structured = payload?.mode === 'structured' || payload?.structured === true;
     const maxChars = target === 'reading' ? MAX_SCAN_READING : MAX_ESSAY;
-    const cacheKey = `${target}:${level}:${structured ? 'structured' : 'text'}:${await imageDigest(image.bytes)}`;
-    if (payload?.bypassCache !== true) {
-      const hit = scanCacheGet(cacheKey);
-      if (hit) {
-        const auth = await gate.authorize(request, 'scan');
-        if (!auth.ok) return jsonError(auth.code, auth.message, auth.status);
-        return cachedStream(hit);
-      }
-    }
+    const bypassCache = payload?.bypassCache === true;
+    const imageHash = bypassCache ? null : await imageDigest(image.bytes);
     const { admitted, response } = await admit(request, 'scan');
     if (!admitted) return response;
+    // Cache is scoped to the signed visitor and still consumes this visitor's
+    // request quota; it only avoids a duplicate paid model call.
+    const cacheKey = imageHash
+      ? `${admitted.visitorId || 'local'}:${target}:${level}:${structured ? 'structured' : 'text'}:${imageHash}`
+      : null;
+    if (cacheKey) {
+      const hit = scanCacheGet(cacheKey);
+      if (hit) {
+        await admitted.settle({
+          actualCredits: 0, status: 'completed', requestId: null, model: null, durationMs: 0,
+        });
+        return cachedStream(hit, admitted.requestId);
+      }
+    }
     const label = target === 'reading' ? '阅读材料' : target === 'translation' ? '翻译' : '作文';
     return runStream(request, {
       admitted,
@@ -955,7 +1031,8 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
 
   async function grade(request) {
     let payload;
-    try { payload = await request.json(); } catch { return jsonError('invalid_request', '请输入有效的文本内容。', 400); }
+    try { payload = await readJsonBody(request, BODY_LIMITS.grade); }
+    catch (error) { return readJsonError(error, '请输入有效的文本内容。'); }
     const level = payload?.level === 'CET6' ? 'CET6' : 'CET4';
     const writing = typeof payload?.writing === 'string' ? payload.writing.trim() : '';
     const translation = typeof payload?.translation === 'string' ? payload.translation.trim() : '';
@@ -991,7 +1068,8 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
 
   async function recommend(request) {
     let payload;
-    try { payload = await request.json(); } catch { return jsonError('invalid_request', '无效的估分数据。', 400); }
+    try { payload = await readJsonBody(request, BODY_LIMITS.recommend); }
+    catch (error) { return readJsonError(error, '无效的估分数据。'); }
     const level = payload?.level === 'CET6' ? 'CET6' : 'CET4';
     const estimate = payload?.estimate;
     if (!validEstimate(estimate)) return jsonError('invalid_estimate', '估分数据无效，请先完成估分。', 400);
@@ -1028,6 +1106,10 @@ export function createAppHandler({ cloud, gate = createClosedGate(), trustForwar
       const response = json({ ok: true });
       response.headers.set('Set-Cookie', result.setCookie);
       return response;
+    }
+    if (request.method === 'POST' && PAID_ACTIONS.has(action)) {
+      const auth = await gate.authorize(request, action);
+      if (!auth.ok) return jsonError(auth.code, auth.message, auth.status);
     }
     if (action === 'train') {
       return request.method === 'POST' ? train(request) : jsonError('method_not_allowed', '请使用 POST 提交作答。', 405);
