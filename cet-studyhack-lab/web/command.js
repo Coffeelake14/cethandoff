@@ -1,9 +1,10 @@
-import { ERROR_LABELS, LAB_PRESETS } from './lab-data.js';
+import { ERROR_LABELS } from './lab-data.js';
 import { escapeHtml } from './markdown.js';
-import { __labState, openReadingLab } from './lab.js';
-import { currentTab, openEstimator, returnToLearning } from './shell.js';
+import { openReadingLab, readingPresets, readingProgress } from './lab.js';
+import { READING_TYPES } from './station-materials.js';
+import { currentExamLevel, currentTab, openEstimator, showTab } from './shell.js';
 import { groupErrorRecords, historyStorageStatus, listHistory, summarizeHistory } from './command-history.js';
-import { GRAPH_NODES, commandLabel, initCommandGraph } from './command-graph.js';
+import { graphNodesFor, commandLabel, initCommandGraph } from './command-graph.js';
 
 const $ = id => document.getElementById(id);
 const selected = { node: 'reading' };
@@ -11,7 +12,21 @@ let records = [];
 let expandedLogs = false;
 let baselineReady = false;
 let seenKeys = new Set();
-let feedbackPending = null;
+let readingType = savedReadingType();
+
+function savedReadingType() {
+  try {
+    const value = localStorage.getItem(`cet.command.reading.${currentExamLevel()}`);
+    if (Object.hasOwn(READING_TYPES, value)) return value;
+  } catch { /* selection is optional */ }
+  return 'careful';
+}
+
+const recordType = record => {
+  if (record.questionId.startsWith('banked-')) return 'banked';
+  if (record.questionId.startsWith('matching-')) return 'matching';
+  return 'careful';
+};
 
 const graph = initCommandGraph({ onSelect: nodeId => selectNode(nodeId) });
 
@@ -26,7 +41,8 @@ const localTime = timestamp => new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 }).format(new Date(timestamp));
 
-const hasActiveAttempt = () => __labState.screen !== 'pick' && Boolean(__labState.material);
+const activeMaterial = () => readingProgress(currentExamLevel(), readingType);
+const continueReading = () => openReadingLab({ kind: readingType });
 
 function renderMetrics(summary) {
   $('commandMetrics').innerHTML = metricDefinitions.map(([key, label, sampleLabel]) => {
@@ -140,26 +156,36 @@ function countFor(nodeId) {
 }
 
 function renderNodeDetail() {
-  const node = GRAPH_NODES.find(item => item.id === selected.node) || GRAPH_NODES[0];
-  const label = commandLabel(node.id);
+  const nodes = graphNodesFor(readingType);
+  const node = nodes.find(item => item.id === selected.node) || nodes[0];
+  const label = node.core ? READING_TYPES[readingType] : commandLabel(node.id);
   const group = groupErrorRecords(records.filter(record => record.firstAnswer.judgeable && record.kind === 'main'))
     .find(item => item.errorType === node.id);
   const count = group?.count || countFor(node.id);
   let description = '选择一个节点，查看对应错因和训练入口。';
   let action = '';
-  if (node.peripheral) {
+  if (node.id === 'writing') {
+    description = '在写作作战台限时写作，查看字数与逐句反馈。';
+    action = '<button type="button" class="node-train" data-action="writing">打开写作作战台</button>';
+  } else if (node.id === 'listening') {
+    description = '在听力作战台播放本地录音，作答后对照答案与原文。';
+    action = '<button type="button" class="node-train" data-action="listening">打开听力作战台</button>';
+  } else if (node.peripheral) {
     description = '该模块暂不纳入阅读错因图谱，可前往参考估分查看现有能力。';
     action = '<button type="button" class="node-train" data-action="estimator">前往参考估分</button>';
-  } else if (hasActiveAttempt()) {
-    description = `当前练习：${__labState.material.title}。草稿与阶段会完整保留，从顶部继续。`;
+  } else if (node.id === 'reading' && activeMaterial()) {
+    description = `当前练习：${activeMaterial().title}。草稿与阶段会完整保留，从顶部继续。`;
   } else if (node.id === 'reading') {
     description = countFor('reading')
       ? `${countFor('reading')} 次主练习已公开诊断。选择一个琥珀节点查看错因。`
       : '还没有可核对的主练习。先做一篇，再从这里查看真实错因。';
   } else {
-    const preset = LAB_PRESETS.find(item => item.errorType === node.id);
-    description = preset ? `对应训练：${preset.title}` : '题库暂无完全对应的预置题，可从顶部开始一篇阅读练习。';
-    if (preset) action = `<button type="button" class="node-train" data-action="train" data-preset="${preset.id}">${escapeHtml(preset.title)}</button>`;
+    const presets = readingPresets(currentExamLevel(), readingType);
+    const preset = presets.find(item => item.errorType === node.id)
+      || presets.find(item => Object.values(item.traps).some(trap => trap.type === node.id));
+    const training = preset?.number ? `第 ${preset.number} 题 · ${preset.title}` : preset?.title;
+    description = training ? `对应训练：${training}` : '可在主练习中补选证据、调整信心并完成复盘。';
+    if (preset) action = `<button type="button" class="node-train" data-action="train" data-preset="${preset.id}">${escapeHtml(training)}</button>`;
   }
   $('commandNodeDetail').innerHTML = `<div class="node-detail-top"><div><h4>${escapeHtml(label)}</h4><p>${escapeHtml(description)}</p></div>
     <span class="detail-count">${node.peripheral ? '外围' : count ? `${count} 次` : '暂无记录'}</span></div>${action}`;
@@ -185,7 +211,7 @@ function renderMonitor(groups) {
     $('commandMonitor').innerHTML = '<div class="command-empty">完成一道阅读练习后，这里会显示本机的错因记录</div>';
     return;
   }
-  $('commandMonitor').innerHTML = groups.map(group => `<button type="button" class="monitor-row" data-node="${group.errorType}" aria-pressed="${selected.node === group.errorType}">
+  $('commandMonitor').innerHTML = groups.map(group => `<button type="button" class="monitor-row" data-node="${escapeHtml(group.errorType)}" aria-pressed="${selected.node === group.errorType}">
     <span class="monitor-name">${escapeHtml(ERROR_LABELS[group.errorType] || group.errorType)}</span>
     <span class="monitor-count">${group.count}</span>
     <span class="monitor-meta">${localTime(group.latest)} · ${escapeHtml(group.sources.join(' / '))}</span>
@@ -207,7 +233,7 @@ function renderLogs() {
     $('commandLogs').innerHTML = '<div class="command-empty">暂无练习记录</div>';
     return;
   }
-  $('commandLogs').innerHTML = visible.map(record => `<div class="log-row ${record.kind}${record.source.includes('AI') ? ' ai' : ''}" data-record-key="${escapeHtml(record.key)}">
+  $('commandLogs').innerHTML = visible.map(record => `<div class="log-row ${record.kind}${/AI|云端/.test(record.source) ? ' ai' : ''}" data-record-key="${escapeHtml(record.key)}">
     <span class="log-dot" aria-hidden="true"></span>
     <div class="log-main"><div class="log-title">${escapeHtml(logTitle(record))}</div>
       <div class="log-meta">${record.kind === 'transfer' ? '同类题' : '主练习'} · ${escapeHtml(record.questionId)} · ${escapeHtml(record.source)}</div></div>
@@ -216,11 +242,15 @@ function renderLogs() {
 }
 
 function renderContinue() {
-  const active = hasActiveAttempt();
+  const active = activeMaterial();
   $('commandContinueLabel').textContent = active ? '继续当前练习' : '开始阅读练习';
   $('commandContextNote').textContent = active
-    ? `当前练习：${__labState.material.title} · 草稿与阶段已保留。`
-    : '阅读练习记录、错因分布与训练入口。';
+    ? `当前练习：${active.title}${active.number ? ` · 第 ${active.number} 题` : ''} · 草稿与阶段已保留。`
+    : '从首答、证据和重答开始，查看错因诊断并完成同类训练。';
+  $('commandStationTitle').textContent = `${READING_TYPES[readingType]}作战中心`;
+  for (const button of document.querySelectorAll('[data-reading-drill]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.readingDrill === readingType));
+  }
 }
 
 function flashRecord(record) {
@@ -242,10 +272,11 @@ function flashRecord(record) {
 }
 
 function refresh({ allowFeedback = false } = {}) {
-  records = listHistory();
+  const history = listHistory();
+  records = history.filter(record => record.level === currentExamLevel() && recordType(record) === readingType);
   const fresh = baselineReady ? records.filter(record => !seenKeys.has(record.key)) : [];
   if (!baselineReady) {
-    seenKeys = new Set(records.map(record => record.key));
+    seenKeys = new Set(history.map(record => record.key));
     baselineReady = true;
   }
   let feedback = null;
@@ -268,24 +299,57 @@ function refresh({ allowFeedback = false } = {}) {
   $('commandGraphStatus').textContent = localMain.length
     ? `本机已记录 ${localMain.length} 次可核对主练习`
     : '真实题库图谱 · 等待第一次练习';
-  graph.setData({ selected: selected.node, records });
+  graph.setData({ selected: selected.node, records, kind: readingType });
   if (feedback) requestAnimationFrame(() => flashRecord(feedback));
 }
 
 function openTraining(button) {
+  if (button.dataset.action === 'writing' || button.dataset.action === 'listening') {
+    showTab(button.dataset.action);
+    $(`tab-${button.dataset.action}`).focus();
+    return;
+  }
   if (button.dataset.action === 'continue') {
-    openReadingLab({ presetId: __labState.material?.id || null });
+    continueReading();
     return;
   }
   if (button.dataset.action === 'estimator') {
     openEstimator();
     return;
   }
-  openReadingLab({ presetId: button.dataset.preset || null, startPresetMaterial: Boolean(button.dataset.preset) });
+  openReadingLab({ kind: readingType, presetId: button.dataset.preset });
 }
 
-$('commandReturn').addEventListener('click', returnToLearning);
-$('commandContinue').addEventListener('click', () => openReadingLab({ presetId: __labState.material?.id || null }));
+$('commandContinue').addEventListener('click', continueReading);
+const readingNav = $('readingSubnav');
+function syncReadingNav() {
+  if (!readingNav) return;
+  const tool = currentTab() === 'reading';
+  for (const button of readingNav.querySelectorAll('[data-reading-drill]')) {
+    button.setAttribute('aria-pressed', String(!tool && button.dataset.readingDrill === readingType));
+  }
+  readingNav.querySelector('[data-reading-tool]')?.setAttribute('aria-pressed', String(tool));
+}
+function selectReadingType(kind) {
+  if (!Object.hasOwn(READING_TYPES, kind)) return;
+  if (kind !== readingType) {
+    readingType = kind;
+    try { localStorage.setItem(`cet.command.reading.${currentExamLevel()}`, kind); } catch { /* selection remains active */ }
+    selected.node = 'reading';
+    expandedLogs = false;
+  }
+  showTab('command');
+  syncReadingNav();
+}
+readingNav.addEventListener('click', event => {
+  const mode = event.target.closest('[data-reading-drill]')?.dataset.readingDrill;
+  if (mode) { selectReadingType(mode); return; }
+  if (event.target.closest('[data-reading-tool]')) {
+    showTab('reading');
+    syncReadingNav();
+  }
+});
+window.addEventListener('cet:readingtype', event => selectReadingType(event.detail.kind));
 $('commandShowAll').addEventListener('click', () => { expandedLogs = !expandedLogs; renderLogs(); });
 $('commandNodeDetail').addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
@@ -297,8 +361,14 @@ $('commandMonitor').addEventListener('click', event => {
 });
 
 window.addEventListener('cet:viewchange', event => {
+  syncReadingNav();
   if (event.detail.key !== 'command') return;
   refresh({ allowFeedback: true });
+});
+window.addEventListener('cet:levelchange', () => {
+  readingType = savedReadingType();
+  selected.node = 'reading';
+  expandedLogs = false;
 });
 window.addEventListener('storage', event => {
   if (event.key?.startsWith('cet.command.history.v1.')) {
@@ -306,24 +376,8 @@ window.addEventListener('storage', event => {
   }
 });
 
-const radarHost = $('commandRadar');
-if (radarHost) {
-  const radarMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  radarHost.addEventListener('pointermove', event => {
-    if (radarMotion.matches || event.pointerType !== 'mouse') return;
-    const rect = radarHost.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - .5;
-    const y = (event.clientY - rect.top) / rect.height - .5;
-    radarHost.style.setProperty('--radar-yaw', `${(x * 20).toFixed(1)}deg`);
-    radarHost.style.setProperty('--radar-pitch', `${(y * -12).toFixed(1)}deg`);
-  });
-  radarHost.addEventListener('pointerleave', () => {
-    radarHost.style.removeProperty('--radar-yaw');
-    radarHost.style.removeProperty('--radar-pitch');
-  });
-}
-
 export function initCommandCenter() {
+  syncReadingNav();
   refresh();
 }
 

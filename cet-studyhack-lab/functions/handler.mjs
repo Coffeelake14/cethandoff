@@ -416,8 +416,6 @@ function cleanUncertain(input, haystack) {
 function parseStructuredScan(text, target, maxChars = MAX_ESSAY) {
   const obj = extractJson(text);
   if (!obj) return null;
-  const full = cleanScanText(obj.text, maxChars);
-  if (!full) return null;
   const allowedKinds = ['reading', 'writing', 'translation', 'other'];
   const kind = allowedKinds.includes(obj.kind) ? obj.kind : 'other';
   const passage = target === 'reading' ? cleanScanText(obj.passage, maxChars) : '';
@@ -426,6 +424,12 @@ function parseStructuredScan(text, target, maxChars = MAX_ESSAY) {
   const studentAnswer = target === 'writing' || target === 'translation'
     ? cleanScanText(obj.student_answer, maxChars) : '';
   const questions = target === 'reading' ? cleanScanQuestions(obj.questions) : [];
+  const questionText = questions.map(({ stem, options }) =>
+    [stem, ...options.map(({ key, text }) => `${key}. ${text}`)].join('\n')
+  ).join('\n\n');
+  const full = cleanScanText(obj.text, maxChars)
+    || cleanScanText([passage, questionText, promptMaterial, studentAnswer].filter(Boolean).join('\n\n'), maxChars);
+  if (!full) return null;
   const uncertain = cleanUncertain(obj.uncertain, [full, passage, promptMaterial, studentAnswer].join('\n'));
   const confidence = ['high', 'medium', 'low'].includes(obj.confidence) ? obj.confidence : 'medium';
   const notes = cleanScanText(obj.notes, 200);

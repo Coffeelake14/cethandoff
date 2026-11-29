@@ -13,7 +13,6 @@ body[data-view="command"] {
 }
 
 body[data-view="command"] .wrap { max-width: 1600px; }
-body[data-mode="command"] .tabnav { display: none; }
 body[data-view="command"] .bg {
   background-color: var(--command-bg);
   background-image: linear-gradient(rgba(111, 227, 192, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(111, 227, 192, .035) 1px, transparent 1px);
@@ -29,15 +28,6 @@ body[data-view="command"] .status-pill[data-state="ready"] { color: var(--comman
 body[data-view="command"] .status-pill[data-state="ready"] .dot { background: var(--command-green); box-shadow: 0 0 0 4px rgba(95, 216, 164, .1); }
 
 .header-actions { display: flex; align-items: center; gap: 8px; }
-.command-return {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 38px; padding: 0 13px; border: 1px solid var(--command-border); border-radius: 6px;
-  color: var(--command-text); background: var(--command-surface); font: inherit; font-size: 12px; font-weight: 600;
-  cursor: pointer; white-space: nowrap;
-}
-.command-return[hidden] { display: none; }
-.command-return svg { width: 16px; height: 16px; transform: rotate(180deg); }
-.command-return:hover { color: var(--command-cyan); border-color: var(--command-cyan); }
 
 .view-command {
   --command-bg: #14171a;
@@ -53,7 +43,7 @@ body[data-view="command"] .status-pill[data-state="ready"] .dot { background: va
 }
 .view-command * { box-sizing: border-box; }
 .view-command button { font: inherit; }
-.view-command button:focus-visible, .command-return:focus-visible { outline: 2px solid var(--command-cyan); outline-offset: 3px; }
+.view-command button:focus-visible { outline: 2px solid var(--command-cyan); outline-offset: 3px; }
 
 .command-shell { max-width: 1600px; margin: 0 auto; }
 .command-console {
@@ -359,8 +349,6 @@ body[data-view="command"] .status-pill[data-state="ready"] .dot { background: va
   body[data-view="command"] .brand .titles .sub { display: none; }
   body[data-view="command"] .status-pill { padding: 4px 7px; font-size: 9.5px; }
   body[data-view="command"] .header-actions { gap: 5px; }
-  body[data-view="command"] .command-return { min-height: 36px; padding: 0 9px; font-size: 10.5px; }
-  body[data-view="command"] .command-return svg { width: 14px; height: 14px; }
   body[data-view="command"] .wrap { padding-inline: 10px; }
 
   .command-console { border-radius: 8px; }
@@ -427,7 +415,6 @@ body[data-view="command"] .status-pill[data-state="ready"] .dot { background: va
   body[data-view="command"] .brand .logo { width: 28px; height: 28px; }
   body[data-view="command"] .brand .logo svg { width: 18px; height: 18px; }
   body[data-view="command"] .status-pill { font-size: 9px; padding-inline: 5px; }
-  body[data-view="command"] .command-return { padding-inline: 7px; font-size: 10px; }
   .command-graph-head p { max-width: 170px; }
   .graph-controls button { min-width: 44px; padding-inline: 5px; }
   .metric-list { grid-template-columns: 1fr; }
@@ -448,12 +435,11 @@ body[data-view="command"] .status-pill[data-state="ready"] .dot { background: va
 
 /* ============================================================
    StudyHack 科技模式 — 石墨 / 铜 / 薄荷
-   仅作用于学习页（data-mode="simple"），作战中心保持原样。
    所有学习页组件共用 styles.css 的设计令牌，这里以令牌覆盖为主，
    再补少量仪表面板与机械按键规则。
    ============================================================ */
 
-body[data-skin="tech"][data-mode="simple"] {
+body {
   --site-bg: #14171a;
   --site-fg: #e9e6df;
   --site-accent: #c98a4b;
@@ -480,14 +466,14 @@ body[data-skin="tech"][data-mode="simple"] {
 }
 
 /* ---- 背景与顶栏 ---- */
-body[data-skin="tech"][data-mode="simple"] .bg {
+body .bg {
   background:
     radial-gradient(900px 520px at 12% -8%, rgba(201, 138, 75, .14), transparent 60%),
     radial-gradient(760px 520px at 100% 0%, rgba(95, 216, 164, .08), transparent 58%),
     radial-gradient(680px 600px at 88% 108%, rgba(201, 138, 75, .07), transparent 60%),
     var(--site-bg);
 }
-body[data-skin="tech"][data-mode="simple"] .bg::before {
+body .bg::before {
   background-image:
     linear-gradient(rgba(95, 216, 164, .05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(95, 216, 164, .05) 1px, transparent 1px);
@@ -495,140 +481,107 @@ body[data-skin="tech"][data-mode="simple"] .bg::before {
   mask-image: none;
   opacity: .8;
 }
-body[data-skin="tech"][data-mode="simple"] .bg .orb { display: none; }
-body[data-skin="tech"][data-mode="simple"] .header {
+body .bg .orb { display: none; }
+body .header {
   background: rgba(20, 23, 26, .92);
   border-bottom-color: #3b3327;
   box-shadow: 0 1px 0 rgba(201, 138, 75, .18), 0 12px 28px rgba(0, 0, 0, .45);
 }
-body[data-skin="tech"][data-mode="simple"] .brand .logo {
+body .brand .logo {
   background: linear-gradient(145deg, #d9a05e, #8a5a26);
   color: #16120c;
   box-shadow: 0 0 0 1px rgba(201, 138, 75, .5), 0 6px 16px rgba(201, 138, 75, .2);
 }
-body[data-skin="tech"][data-mode="simple"] .brand h1 .thin { color: var(--site-accent); }
+body .brand h1 .thin { color: var(--site-accent); }
 
 /* ---- 仪表面板 ---- */
-body[data-skin="tech"][data-mode="simple"] .card {
+body .card {
   background: linear-gradient(180deg, #22272c 0%, #1a1e22 100%);
   border-color: #39414a;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045), 0 14px 34px rgba(0, 0, 0, .4);
 }
-body[data-skin="tech"][data-mode="simple"] .card-head .chip.s { background: rgba(127, 227, 192, .12); color: var(--info); }
+body .card-head .chip.s { background: rgba(127, 227, 192, .12); color: var(--info); }
 
 /* ---- 机械按键：凹槽 + 键帽 ---- */
-body[data-skin="tech"][data-mode="simple"] :is(.tabnav, .lab-subnav, .seg) {
+body :is(.tabnav, .lab-subnav, .seg) {
   background: #14171a;
   border: 1px solid #323a42;
   border-radius: 8px;
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55);
 }
-body[data-skin="tech"][data-mode="simple"] .seg .thumb {
+body .seg .thumb {
   background: linear-gradient(180deg, #3a3228, #2b251e);
   border-radius: 6px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(201, 138, 75, .5);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.btn:where(:not(.btn-ghost, .btn-primary, .btn-ok)), .tabnav .tab, .lab-subnav .subtab, .mode-seg button, .band-seg button, .conf-btn, .opt-btn) {
+body :is(.btn:where(:not(.btn-ghost, .btn-primary, .btn-ok)), .tabnav .tab, .lab-subnav .subtab, .mode-seg button, .band-seg button, .conf-btn, .opt-btn) {
   background: linear-gradient(180deg, #2b3138, #1f2429);
   border: 1px solid #454e58;
   border-radius: 5px;
   color: var(--site-fg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0c0e10, 0 4px 10px rgba(0, 0, 0, .35);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.btn:where(:not(.btn-ghost, .btn-primary, .btn-ok)), .tabnav .tab, .lab-subnav .subtab, .mode-seg button, .band-seg button, .conf-btn, .opt-btn):hover {
+body :is(.btn:where(:not(.btn-ghost, .btn-primary, .btn-ok)), .tabnav .tab, .lab-subnav .subtab, .mode-seg button, .band-seg button, .conf-btn, .opt-btn):hover {
   border-color: color-mix(in srgb, var(--site-accent) 55%, var(--site-border));
   color: #f3ece1;
 }
-body[data-skin="tech"][data-mode="simple"] :is(.btn:where(:not(.btn-ghost, .btn-primary, .btn-ok)), .tabnav .tab, .lab-subnav .subtab, .mode-seg button, .band-seg button, .conf-btn, .opt-btn):active {
+body :is(.btn:where(:not(.btn-ghost, .btn-primary, .btn-ok)), .tabnav .tab, .lab-subnav .subtab, .mode-seg button, .band-seg button, .conf-btn, .opt-btn):active {
   transform: translateY(1px);
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, .55), 0 0 0 1px rgba(201, 138, 75, .35);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.tabnav .tab[aria-selected="true"], .lab-subnav .subtab[aria-selected="true"], .mode-seg button[aria-pressed="true"], .band-seg button[aria-pressed="true"], .conf-btn.sel, .opt-btn.sel) {
+body :is(.tabnav .tab[aria-selected="true"], .lab-subnav .subtab[aria-selected="true"], .mode-seg button[aria-pressed="true"], .band-seg button[aria-pressed="true"], .conf-btn.sel, .opt-btn.sel) {
   background: linear-gradient(180deg, #38312a, #2a241e);
   border-color: rgba(201, 138, 75, .65);
   color: #8ef0c8;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 1px rgba(201, 138, 75, .25), 0 0 16px rgba(95, 216, 164, .12), 0 2px 0 #0c0e10;
 }
-body[data-skin="tech"][data-mode="simple"] .btn-primary {
+body .btn-primary {
   background: linear-gradient(180deg, #e2a466, #b87534);
   border-color: #e8b47e;
   color: #191510;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 0 #6b431b, 0 8px 20px rgba(201, 138, 75, .28);
 }
-body[data-skin="tech"][data-mode="simple"] .btn-ok {
+body .btn-ok {
   color: var(--ok);
   border-color: rgba(95, 216, 164, .45);
   background: rgba(95, 216, 164, .08);
 }
-body[data-skin="tech"][data-mode="simple"] .opt-btn.sel .opt-key { background: var(--site-accent); color: #191510; }
+body .opt-btn.sel .opt-key { background: var(--site-accent); color: #191510; }
 
 /* ---- 输入、进度、结果 ---- */
-body[data-skin="tech"][data-mode="simple"] :is(#toolInput, .view-estimator .ai-box textarea, .view-estimator .stepper input, .custom-form textarea, .custom-form input, .custom-form select) {
+body :is(#toolInput, .view-estimator .ai-box textarea, .view-estimator .stepper input, .custom-form textarea, .custom-form input, .custom-form select) {
   background: #121619;
   border-color: #39424b;
   color: var(--site-fg);
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, .5);
 }
-body[data-skin="tech"][data-mode="simple"] :is(#toolInput, .view-estimator .ai-box textarea, .custom-form textarea, .custom-form input, .custom-form select):focus {
+body :is(#toolInput, .view-estimator .ai-box textarea, .custom-form textarea, .custom-form input, .custom-form select):focus {
   border-color: var(--site-accent);
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px var(--accent-glow);
 }
-body[data-skin="tech"][data-mode="simple"] .progress .pulse::before,
-body[data-skin="tech"][data-mode="simple"] .progress .pulse::after { background: var(--ok); }
-body[data-skin="tech"][data-mode="simple"] .progress .bar {
+body .progress .pulse::before,
+body .progress .pulse::after { background: var(--ok); }
+body .progress .bar {
   background: #14171a;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6);
 }
-body[data-skin="tech"][data-mode="simple"] .progress .bar i {
+body .progress .bar i {
   background: linear-gradient(90deg, transparent, var(--ok), transparent);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.lh-facts b, .total-num, .range-line b) { color: var(--ok); }
-body[data-skin="tech"][data-mode="simple"] .toast {
+body :is(.lh-facts b, .total-num, .range-line b) { color: var(--ok); }
+body .toast {
   background: #23282d;
   border: 1px solid #3a424a;
   color: var(--site-fg);
 }
-body[data-skin="tech"][data-mode="simple"] .toast.err { background: #7b3b2d; }
+body .toast.err { background: #7b3b2d; }
 
-/* ---- 学习页模式开关（简约 / 科技） ---- */
-.skin-switch {
-  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
-  border: 1px solid var(--site-border); border-radius: var(--r-pill);
-  background: var(--accent-soft);
-}
-.skin-switch button {
-  appearance: none; border: 0; background: transparent; padding: 5px 11px;
-  border-radius: var(--r-pill); font: inherit; font-size: 12px; font-weight: 700;
-  color: var(--site-muted); cursor: pointer; white-space: nowrap;
-}
-.skin-switch button[aria-pressed="true"] { background: var(--site-surface); color: var(--accent-deep); box-shadow: var(--shadow-sm); }
-.skin-switch button:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 2px; }
-body[data-view="command"] .skin-switch { display: none; }
-body[data-skin="tech"][data-mode="simple"] .skin-switch {
-  background: #121619;
-  border-color: #3a424a;
-  border-radius: 6px;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6);
-}
-body[data-skin="tech"][data-mode="simple"] .skin-switch button { border-radius: 4px; color: #9aa3aa; }
-body[data-skin="tech"][data-mode="simple"] .skin-switch button[aria-pressed="true"] {
-  background: linear-gradient(180deg, #343b42, #23282d);
-  color: #8ef0c8;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 0 1px rgba(201, 138, 75, .45), 0 0 12px rgba(95, 216, 164, .16);
-}
-
-@media (max-width: 560px) {
-  .skin-switch { padding: 2px; gap: 2px; }
-  .skin-switch button { padding: 5px 7px; font-size: 11px; }
-}
 @media (max-width: 400px) {
-  .skin-switch button { padding: 4px 6px; font-size: 10.5px; }
-  body[data-skin="tech"][data-mode="simple"] .card { border-radius: 8px; }
+  body .card { border-radius: 8px; }
 }
 
 /* ---- 科技模式：共用的 CSS 3D 仪器 ---- */
-.instr-mount { display: none; }
-body[data-skin="tech"][data-mode="simple"] .instr-mount {
+.instr-mount {
   display: flex; justify-content: center; margin-bottom: var(--gap-sm);
 }
 .instr-mount[hidden] { display: none !important; }
@@ -809,9 +762,9 @@ body[data-skin="tech"][data-mode="simple"] .instr-mount {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body[data-skin="tech"][data-mode="simple"] *,
-  body[data-skin="tech"][data-mode="simple"] *::before,
-  body[data-skin="tech"][data-mode="simple"] *::after {
+  body *,
+  body *::before,
+  body *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -868,32 +821,11 @@ body[data-skin="tech"][data-mode="simple"] .instr-mount {
 .command-performance .radar-wrap {
   grid-template-columns: 1fr; justify-items: center; gap: 4px; padding: 10px 12px 8px;
 }
-.command-performance .radar-chart { position: relative; width: 100%; perspective: 560px; }
-.command-performance .radar-chart svg {
-  transform: rotateX(calc(9deg + var(--radar-pitch, 0deg))) rotateY(var(--radar-yaw, 0deg));
-  transform-origin: 50% 58%;
-  transition: transform .3s ease-out;
-}
-.radar-floor { fill: rgba(111, 227, 192, .05); stroke: rgba(111, 227, 192, .18); stroke-dasharray: 3 5; }
-.radar-floor-shape { fill: rgba(111, 227, 192, .05); stroke: rgba(111, 227, 192, .25); stroke-dasharray: 2 4; }
-.radar-stilt { stroke: rgba(111, 227, 192, .35); stroke-width: 1; }
-.radar-pylon path { fill: rgba(95, 216, 164, .3); stroke: rgba(142, 240, 200, .5); stroke-width: .6; }
-.radar-pylon ellipse { fill: #8ef0c8; }
-.radar-pylon.is-zero path { fill: rgba(201, 138, 75, .32); stroke: rgba(226, 164, 102, .55); }
-.radar-pylon.is-zero ellipse { fill: #e2a466; }
-.radar-pylon.is-full path { fill: rgba(95, 216, 164, .48); }
-.command-performance .radar-chart::before {
-  content: ""; position: absolute; inset: 9% 12%; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from 0deg, transparent 0 76%, rgba(111, 227, 192, .18) 90%, transparent 100%);
-  animation: radar-spin 7s linear infinite;
-}
-.command-performance .radar-shape { animation: radar-breathe 3.2s ease-in-out infinite; }
-@keyframes radar-spin { to { transform: rotate(360deg); } }
-@keyframes radar-breathe {
-  0%, 100% { filter: drop-shadow(0 0 4px rgba(111, 227, 192, .14)); }
-  50% { filter: drop-shadow(0 0 11px rgba(111, 227, 192, .42)); }
-}
-.command-performance .radar-chart svg { max-width: 196px; }
+.command-performance .radar-chart { position: relative; width: 100%; }
+.command-performance .radar-chart svg { max-width: 196px; transform: none; }
+.command-performance .radar-chart::before { display: none; }
+.command-performance .radar-shape { animation: none; }
+.radar-floor, .radar-floor-shape, .radar-stilt, .radar-pylon { display: none; }
 .command-performance .radar-legend { display: none; }
 .command-performance .command-section-head > span { font-size: 9px; white-space: nowrap; }
 .performance-stats { border-top: 1px solid rgba(53, 60, 68, .7); }
@@ -941,34 +873,34 @@ body[data-skin="tech"][data-mode="simple"] .instr-mount {
   .radar-legend { width: 100%; }
 }
 /* ---- 科技模式：三页统一标题与控件 ---- */
-body[data-skin="tech"][data-mode="simple"] :is(.lab-hero, .tool-panel .guide, .view-estimator .disclaimer-banner) {
+body :is(.lab-hero, .tool-panel .guide, .view-estimator .disclaimer-banner) {
   position: relative; border-color: #39414a; border-top: 3px solid #c98a4b;
   background: linear-gradient(180deg, #252b30, #191e22 78%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 16px 32px rgba(0, 0, 0, .4);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.lab-hero h2, .stage-head h2, .view-estimator .card-head h2, .tool-panel .guide summary) {
+body :is(.lab-hero h2, .stage-head h2, .view-estimator .card-head h2, .tool-panel .guide summary) {
   position: relative; padding-top: 10px; font-weight: 800; letter-spacing: .01em;
   text-shadow: 0 2px 0 rgba(0, 0, 0, .45);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.lab-hero h2, .stage-head h2, .view-estimator .card-head h2)::before {
+body :is(.lab-hero h2, .stage-head h2, .view-estimator .card-head h2)::before {
   content: ""; position: absolute; top: 0; left: 0; width: 38px; height: 3px;
   background: linear-gradient(90deg, #c98a4b, transparent);
 }
-body[data-skin="tech"][data-mode="simple"] :is(.preset, .scan-q-btn) {
+body :is(.preset, .scan-q-btn) {
   background: linear-gradient(180deg, #2b3138, #1f2429);
   border: 1px solid #454e58; border-radius: 5px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0c0e10;
 }
-body[data-skin="tech"][data-mode="simple"] .preset.active {
+body .preset.active {
   border-color: rgba(201, 138, 75, .65); color: #8ef0c8;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 1px rgba(201, 138, 75, .3);
 }
-body[data-skin="tech"][data-mode="simple"] .view-estimator .stepper {
+body .view-estimator .stepper {
   background: #121619; border: 1px solid #39424b; border-radius: 5px;
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, .5);
 }
 /* 去 AI 装饰：科技与作战中心隐藏星芒图标 */
-body[data-skin="tech"][data-mode="simple"] svg:has(use[href="#i-spark"]),
+body svg:has(use[href="#i-spark"]),
 body[data-view="command"] svg:has(use[href="#i-spark"]) { display: none; }
 
 @media (max-width: 767px) {

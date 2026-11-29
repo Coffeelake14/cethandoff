@@ -1,10 +1,20 @@
 const $ = id => document.getElementById(id);
 
 const TABS = [
-  { key: 'reading', tab: 'tab-reading', view: 'view-reading', title: '四六级阅读错因实验室 · StudyHack' },
+  { key: 'command', tab: 'tab-command', view: 'view-command', title: 'CET-4 阅读作战中心 · StudyHack' },
+  { key: 'writing', tab: 'tab-writing', view: 'view-writing', title: 'CET 写作作战中心 · StudyHack' },
+  { key: 'listening', tab: 'tab-listening', view: 'view-listening', title: 'CET 听力作战中心 · StudyHack' },
   { key: 'estimator', tab: 'tab-estimator', view: 'view-estimator', title: '四六级参考估分 · StudyHack' },
-  { key: 'command', tab: 'tab-command', view: 'view-command', title: 'CET 作战中心 · StudyHack' },
+  { key: 'reading', tab: 'tab-reading', view: 'view-reading', title: '四六级阅读工具 · StudyHack' },
+  { key: 'drill', tab: 'tab-drill', view: 'view-drill', title: 'CET 阅读作战训练 · StudyHack' },
 ];
+const CENTER_LABELS = {
+  command: '阅读作战中心',
+  writing: '写作作战中心',
+  listening: '听力作战中心',
+  estimator: '参考估分',
+};
+const READING_VIEWS = new Set(['command', 'reading', 'drill']);
 
 const FEATURE_NAMES = ['train', 'explain', 'grade', 'recommend', 'scan'];
 const listeners = new Set();
@@ -117,67 +127,65 @@ export function setStatus(state, text) {
   $('statusText').textContent = text;
 }
 
+const LEVEL_KEY = 'cet.exam.level';
+let examLevel = 'CET4';
+let hasStoredLevel = false;
+try {
+  const saved = localStorage.getItem(LEVEL_KEY);
+  if (saved === 'CET4' || saved === 'CET6') {
+    examLevel = saved;
+    hasStoredLevel = true;
+  }
+} catch { /* default level remains available */ }
 let activeTab = 'command';
-let returnTab = 'reading';
-let skin = 'simple';
 
-const SKIN_LABELS = { simple: '简约模式', tech: '科技模式' };
+const levelLabel = () => examLevel === 'CET6' ? 'CET-6' : 'CET-4';
+const centerKey = tab => READING_VIEWS.has(tab) ? 'command' : tab;
 
-function syncBrandSub() {
-  $('brandSub').textContent = document.body.dataset.mode === 'command'
-    ? 'CET 作战中心 · 本机学习数据'
-    : `${SKIN_LABELS[skin]} · 错因实验室 / 参考估分`;
+export function currentExamLevel() { return examLevel; }
+
+function syncSwitcher() {
+  for (const button of document.querySelectorAll('#stationLevels [data-exam-level]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.examLevel === examLevel));
+  }
+}
+
+function setSwitcher(open) {
+  const pop = $('stationSwitcherPop');
+  const button = $('stationSwitcherBtn');
+  if (!pop || !button) return;
+  pop.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (open) syncSwitcher();
 }
 
 export function currentTab() {
   return activeTab;
 }
 
-export function currentSkin() {
-  return skin;
-}
-
-export function setSkin(next, persist = true) {
-  skin = next === 'tech' ? 'tech' : 'simple';
-  document.body.dataset.skin = skin;
-  document.querySelectorAll('.skin-switch button').forEach(btn => {
-    btn.setAttribute('aria-pressed', String(btn.dataset.skin === skin));
-  });
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', skin === 'tech' ? '#14171a' : '#2563eb');
-  syncBrandSub();
-  if (persist) {
-    try { localStorage.setItem('cet.skin', skin); } catch {}
-  }
-  window.dispatchEvent(new CustomEvent('cet:skinchange', { detail: { skin } }));
-}
-
-export function showTab(key, persist = true) {
-  const active = TABS.find(t => t.key === key) || TABS.find(t => t.key === 'command');
+export function showTab(key) {
+  const active = TABS.find(t => t.key === key) || TABS[0];
   const previous = activeTab;
   activeTab = active.key;
-  if (active.key === 'command' && previous !== 'command') returnTab = previous === 'estimator' ? 'estimator' : 'reading';
+  const selectedKey = centerKey(active.key);
+  $('tab-drill').hidden = true;
+  $('tab-reading').hidden = true;
   for (const t of TABS) {
-    const on = t.key === active.key;
-    $(t.tab).setAttribute('aria-selected', String(on));
-    $(t.tab).tabIndex = on ? 0 : -1;
-    $(t.view).classList.toggle('active', on);
+    const visibleOn = t.key === selectedKey;
+    $(t.tab).setAttribute('aria-selected', String(visibleOn));
+    $(t.tab).tabIndex = visibleOn ? 0 : -1;
+    $(t.view).classList.toggle('active', t.key === active.key);
   }
-  const mode = active.key === 'command' ? 'command' : 'simple';
+  $('readingSubnav').hidden = !READING_VIEWS.has(active.key);
   document.body.dataset.view = active.key;
-  document.body.dataset.mode = mode;
-  $('commandReturn').hidden = mode !== 'command';
-  document.title = active.title;
-  syncBrandSub();
-  if (active.key !== 'command' && persist) {
-    try { localStorage.setItem('cet.tab', active.key); } catch {}
-  }
-  window.dispatchEvent(new CustomEvent('cet:viewchange', { detail: { key: active.key, previous, returnTab, mode } }));
-}
-
-export function returnToLearning() {
-  showTab(returnTab);
-  $(returnTab === 'estimator' ? 'tab-estimator' : 'tab-reading')?.focus();
+  document.title = active.key === 'command'
+    ? `${levelLabel()} 阅读作战中心 · StudyHack`
+    : active.title;
+  $('brandSub').textContent = `${levelLabel()} · ${CENTER_LABELS[selectedKey] || '四六级备考作战中心'}`;
+  syncSwitcher();
+  setSwitcher(false);
+  if (previous !== active.key) window.scrollTo(0, 0);
+  window.dispatchEvent(new CustomEvent('cet:viewchange', { detail: { key: active.key } }));
 }
 
 export function openEstimator() {
@@ -203,22 +211,41 @@ export function initShell() {
     $(t.tab).addEventListener('keydown', e => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       e.preventDefault();
-      const idx = TABS.findIndex(x => x.key === t.key);
-      const next = TABS[(idx + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+      const visible = TABS.filter(item => !$(item.tab).hidden);
+      const idx = visible.findIndex(x => x.key === t.key);
+      const next = visible[(idx + (e.key === 'ArrowRight' ? 1 : visible.length - 1)) % visible.length];
       showTab(next.key);
       $(next.tab).focus();
     });
   }
-  let saved = 'reading';
-  try { const s = localStorage.getItem('cet.tab'); if (s === 'estimator') saved = 'estimator'; } catch {}
-  returnTab = saved;
-  document.querySelectorAll('.skin-switch button').forEach(btn => {
-    btn.addEventListener('click', () => setSkin(btn.dataset.skin));
+  const switcher = $('stationSwitcher');
+  const switcherButton = $('stationSwitcherBtn');
+  const switcherPop = $('stationSwitcherPop');
+  switcherButton.addEventListener('click', event => {
+    event.stopPropagation();
+    setSwitcher(switcherPop.hidden);
   });
-  let savedSkin = 'simple';
-  try { if (localStorage.getItem('cet.skin') === 'tech') savedSkin = 'tech'; } catch {}
-  setSkin(savedSkin, false);
-  showTab('command', false);
+  switcher.addEventListener('click', event => event.stopPropagation());
+  document.addEventListener('click', () => setSwitcher(false));
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || switcherPop.hidden) return;
+    setSwitcher(false);
+    switcherButton.focus();
+  });
+  $('stationLevels').addEventListener('click', event => {
+    const level = event.target.closest('[data-exam-level]')?.dataset.examLevel;
+    if (level !== 'CET4' && level !== 'CET6') return;
+    const previous = currentExamLevel();
+    if (level !== previous && !window.dispatchEvent(new Event('cet:beforelevelchange', { cancelable: true }))) return;
+    examLevel = level;
+    try { localStorage.setItem(LEVEL_KEY, level); } catch { /* optional persistence */ }
+    if (level !== previous) window.dispatchEvent(new CustomEvent('cet:levelchange', { detail: { level, previous } }));
+    hasStoredLevel = true;
+    setSwitcher(false);
+    showTab(activeTab);
+  });
+  showTab('command');
+  if (!hasStoredLevel) setSwitcher(true);
   void probeHealth();
   void refreshCapabilities();
 }

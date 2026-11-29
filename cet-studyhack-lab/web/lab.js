@@ -1,4 +1,4 @@
-// 四六级阅读错因实验室 — the default reading entry.
+// Shared evidence and diagnosis flow for the three reading stations.
 //
 // Full flow: choose material -> choose answer + click passage sentences as
 // evidence + pick confidence -> a short hint that never reveals the answer ->
@@ -10,21 +10,32 @@
 // passages go through the `train` action (real Qoder Cloud Agents) and every
 // returned sentence id / contrast word is validated against the passage before
 // anything is displayed. Current progress is saved to localStorage only.
-import { LAB_PRESETS, LAB_ITEM_COUNT, ERROR_LABELS, findPreset } from './lab-data.js';
+import { presetsForLevel, ERROR_LABELS, findPreset } from './lab-data.js';
 import { escapeHtml } from './markdown.js';
 import { consumeSSE } from './sse.mjs';
-import { aiErrorMessage, isFeatureEnabled, onCapabilities, refreshCapabilities, requireFeature, toast, showTab } from './shell.js';
+import { aiErrorMessage, currentExamLevel, isFeatureEnabled, onCapabilities, refreshCapabilities, requireFeature, toast, showTab } from './shell.js';
 import { photoFileError, transcribePhoto, confidenceLabel, highlightUncertain, wirePhotoDropPaste } from './scan.js';
 import { createAttemptId, recordMain, recordTransfer } from './command-history.js';
+import { READING_TYPES, stationReadingPresets } from './station-materials.js';
 
 const $ = id => document.getElementById(id);
 const labStage = $('labStage');
 const labEmpty = $('labEmpty');
-const SAVE_KEY = 'cet.lab.v1';
+let draftLevel = currentExamLevel();
+let readingType = 'careful';
+let questionId = '';
+const savedDrafts = new Map();
+const saveKey = () => readingType === 'careful'
+  ? (draftLevel === 'CET6' ? 'cet.lab.v1.CET6' : 'cet.lab.v1')
+  : `cet.lab.v1.${draftLevel}.${readingType}.${questionId}`;
+const selectionKey = (level, kind) => `cet.lab.selected.${level}.${kind}`;
+const selections = new Map();
+export const readingPresets = (level, kind) => kind === 'careful' ? presetsForLevel(level) : stationReadingPresets(level, kind);
+const currentPresets = () => readingPresets(draftLevel, readingType);
 const CONF_LABEL = { high: '高', medium: '中', low: '低' };
 const STEP_LABELS = ['选材料', '作答', '短提示', '看错因', '同类题', '本次结果'];
 
-const state = {
+const createState = () => ({
   screen: 'pick', // pick | custom | answer | hint | result | transfer | summary
   mode: 'preset',
   material: null,
@@ -40,13 +51,14 @@ const state = {
   loadingMsg: '',
   error: '',
   transfer: null,
-};
+});
+const state = createState();
 
 // Photo import for the custom-material passage. Photos stay in memory; only
 // the recognised text is written into the saved custom form.
 const customScan = {
   busy: false, lastFile: null, controller: null, tone: '', text: '', preview: '',
-  retry: false, rotate: 0, doc: null, qIndex: 0,
+  retry: false, textFallback: false, rotate: 0, doc: null, qIndex: 0,
 };
 
 /* ---------------- data shaping ---------------- */
@@ -55,6 +67,7 @@ function normalizeTransfer(source, errorType, origin = 'preset') {
     id: source.id,
     origin,
     title: source.title,
+    paragraphLabels: source.paragraphLabels === true,
     level: source.level || 'CET4',
     tag: source.tag || ERROR_LABELS[errorType] || '同类题',
     sentences: source.passage || source.sentences,
@@ -73,10 +86,14 @@ function normalizePreset(preset) {
     level: preset.level,
     title: preset.title,
     tag: preset.tag,
+    paragraphLabels: preset.paragraphLabels === true,
+    number: preset.number,
+    errorType: preset.errorType,
     sentences: preset.passage,
     question: preset.question,
     evidence: preset.evidence,
     traps: preset.traps,
+    diff: preset.diff,
     correctNote: preset.correctNote,
     transfer: normalizeTransfer(preset.transfer, preset.errorType),
     referenceAnswer: '',
@@ -93,7 +110,7 @@ function normalizeCustomMaterial(raw) {
     mode: 'custom',
     level: raw.level === 'CET6' ? 'CET6' : 'CET4',
     title: '自带材料',
-    tag: 'AI 诊断',
+    tag: '云端诊断',
     sentences: raw.sentences,
     question: { stem: raw.question.stem, options, answer: '' },
     evidence: [],
@@ -101,7 +118,7 @@ function normalizeCustomMaterial(raw) {
     correctNote: '',
     transfer: null,
     referenceAnswer: raw.referenceAnswer || '',
-    sourceLabel: '自带材料 · AI 诊断',
+    sourceLabel: '自带材料 · 云端诊断',
   };
 }
 
@@ -123,12 +140,12 @@ function diagnoseVerified(item, attempt) {
   let type = 'none';
   let hint = '回到原文核对：你的依据是否直接支撑该选项的关键信息？';
   let explanation = item.correctNote || '';
-  let diff = { left: '', right: '' };
+  let diff = item.diff || { left: '', right: '' };
 
   if (!answerCorrect) {
     const trap = item.traps?.[attempt.choice] || {};
     type = trap.type || 'detail_mismatch';
-    diff = trap.diff || { left: '', right: '' };
+    diff = trap.diff || diff;
     hint = trap.hint || '回到原文核对你的依据是否直接支撑正确选项。';
     explanation = trap.explanation || item.correctNote || '';
   } else if (!attempt.evidence.length) {
@@ -218,10 +235,12 @@ function scheduleSave() {
 }
 
 function saveState() {
+  if (readingType !== 'careful' && !questionId) return;
   try {
     const data = {
       v: 1,
       screen: state.screen,
+      examLevel: draftLevel,
       mode: state.mode,
       presetId: state.mode === 'preset' ? state.material?.id || null : null,
       customMaterial: state.mode === 'custom' ? state.material : null,
@@ -237,7 +256,10 @@ function saveState() {
         ? { item: state.transfer.item, draft: state.transfer.draft, attempt: state.transfer.attempt, diagnosis: state.transfer.diagnosis }
         : null,
     };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const key = saveKey();
+    const serialized = JSON.stringify(data);
+    savedDrafts.set(key, serialized);
+    localStorage.setItem(key, serialized);
   } catch { /* storage full */ }
 }
 
@@ -247,12 +269,24 @@ function isCloudRequestId(requestId) {
 
 function restoreState() {
   let saved;
-  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return false; }
+  try {
+    if (readingType !== 'careful') {
+      saved = readDraft(saveKey());
+    } else {
+      const legacy = readDraft('cet.lab.v1');
+      const legacyIsCET6 = legacy?.v === 1 && !legacy.examLevel && legacy.mode === 'custom'
+        && (legacy.customMaterial?.level || legacy.customForm?.level) === 'CET6';
+      if (legacyIsCET6 && !localStorage.getItem('cet.lab.v1.CET6')) {
+        localStorage.setItem('cet.lab.v1.CET6', JSON.stringify({ ...legacy, examLevel: 'CET6' }));
+      }
+      saved = draftLevel === 'CET4' ? (legacyIsCET6 ? null : legacy) : readDraft(saveKey());
+    }
+  } catch { return false; }
   if (!saved || saved.v !== 1) return false;
   state.mode = saved.mode === 'custom' ? 'custom' : 'preset';
   state.customForm = saved.customForm || null;
   if (state.mode === 'preset') {
-    const preset = findPreset(saved.presetId);
+    const preset = currentPresets().find(item => item.id === saved.presetId);
     if (preset) state.material = normalizePreset(preset);
   } else {
     state.material = normalizeCustomMaterial(saved.customMaterial);
@@ -292,6 +326,30 @@ function restoreState() {
   return screen !== 'pick';
 }
 
+function readDraft(key) {
+  try { return JSON.parse(savedDrafts.get(key) || localStorage.getItem(key) || 'null'); }
+  catch { return null; }
+}
+
+function selectedQuestion(level, kind) {
+  const key = selectionKey(level, kind);
+  try { return selections.get(key) || localStorage.getItem(key); }
+  catch { return selections.get(key); }
+}
+
+export function readingProgress(level, kind) {
+  if (kind === 'careful') {
+    if (readingType === kind && draftLevel === level) {
+      return state.material || (state.screen === 'custom' ? { title: '自带材料' } : null);
+    }
+    const saved = readDraft(level === 'CET6' ? 'cet.lab.v1.CET6' : 'cet.lab.v1');
+    if (saved?.screen === 'custom' && saved.customForm?.level === level) return { title: '自带材料' };
+    const material = saved?.mode === 'custom' ? saved.customMaterial : findPreset(saved?.presetId);
+    return material?.level === level ? material : null;
+  }
+  return stationReadingPresets(level, kind).find(item => item.id === selectedQuestion(level, kind)) || null;
+}
+
 /* ---------------- rendering helpers ---------------- */
 function markWord(text, word) {
   const idx = String(text).toLowerCase().indexOf(String(word).toLowerCase());
@@ -306,18 +364,18 @@ function contains(text, word) {
   return norm(text).includes(norm(word));
 }
 
-function stepBar(active) {
-  return `<div class="stepbar" aria-hidden="true">${STEP_LABELS.map((label, i) => {
+export function stepBar(active, labels = STEP_LABELS) {
+  return `<div class="stepbar" aria-label="练习进度">${labels.map((label, i) => {
     const n = i + 1;
     const cls = n === active ? 'active' : n < active ? 'done' : '';
-    return `<span class="step ${cls}"><i>${n}</i>${escapeHtml(label)}</span>`;
+    return `<span class="step ${cls}"${n === active ? ' aria-current="step"' : ''}><i aria-hidden="true">${n}</i>${escapeHtml(label)}</span>`;
   }).join('')}</div>`;
 }
 
 function stageHead(kicker, title, extra = '') {
   return `<div class="stage-head">
     <div class="sh-main">
-      <span class="stage-kicker">${escapeHtml(kicker)}</span>
+      <span class="stage-kicker">${state.material?.number ? `第 ${state.material.number} 题 · ` : ''}${escapeHtml(kicker)}</span>
       <h2>${escapeHtml(title)}</h2>
     </div>
     <div class="sh-actions">${extra}<button type="button" class="btn btn-sm btn-ghost" data-act="restart"><svg><use href="#i-refresh"/></svg>从头开始</button></div>
@@ -330,25 +388,27 @@ function renderPassage(material, { interactive = false, selected = new Set(), co
     if (!paras.has(s.para)) paras.set(s.para, []);
     paras.get(s.para).push(s);
   }
-  const inner = [...paras.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => {
+  const inner = [...paras.entries()].sort((a, b) => a[0] - b[0]).map(([number, list]) => {
     const pieces = list.map(s => {
       const cls = ['sent'];
       if (interactive && selected.has(s.id)) cls.push('sel');
       if (correct.has(s.id)) cls.push('ev-hi');
       if (student.has(s.id)) cls.push('ev-stu');
       const attrs = `data-sid="${escapeHtml(s.id)}"`;
+      const blank = material.tag === READING_TYPES.banked && material.number ? `[${material.number}]` : '';
+      const text = blank ? escapeHtml(s.text).replace(blank, `<mark class="drill-blank">${blank}</mark>`) : escapeHtml(s.text);
       if (interactive) {
-        return `<button type="button" class="${cls.join(' ')}" data-act="sent" ${attrs} aria-pressed="${selected.has(s.id)}">${escapeHtml(s.text)}</button>`;
+        return `<button type="button" class="${cls.join(' ')}" data-act="sent" ${attrs} aria-pressed="${selected.has(s.id)}">${text}</button>`;
       }
-      return `<span class="${cls.join(' ')}" ${attrs}>${escapeHtml(s.text)}</span>`;
+      return `<span class="${cls.join(' ')}" ${attrs}>${text}</span>`;
     }).join(' ');
-    return `<p>${pieces}</p>`;
+    return `<p>${material.paragraphLabels ? `<b class="passage-label">${String.fromCharCode(64 + number)}</b> ` : ''}${pieces}</p>`;
   }).join('');
   return `<div class="passage${interactive ? ' interactive' : ''}">${inner}</div>`;
 }
 
 function optionList(material, draft) {
-  return `<div class="option-list">${material.question.options.map(o => {
+  return `<div class="option-list${material.number ? ' drill-options' : ''}">${material.question.options.map(o => {
     const on = draft.choice === o.key;
     return `<button type="button" class="opt-btn${on ? ' sel' : ''}" data-act="opt" data-key="${o.key}" aria-pressed="${on}">
       <span class="opt-key">${o.key}</span><span class="opt-text">${escapeHtml(o.text)}</span>
@@ -376,14 +436,23 @@ function answerHtml() {
   const m = state.material;
   const d = state.draft;
   const reanswer = state.awaiting;
+  const paragraphJump = m.paragraphLabels ? m.sentences.filter((sentence, i) => m.sentences[i - 1]?.para !== sentence.para)
+    .map(sentence => `<button class="btn btn-sm" type="button" data-act="jump" data-id="${sentence.id}" aria-label="跳到 ${sentence.id[0]} 段">${sentence.id[0]}</button>`).join('') : '';
   const aiUnavailable = m.mode === 'custom' && !isFeatureEnabled('train');
   return `
     ${stageHead(m.sourceLabel, m.title)}
     ${stepBar(reanswer ? 4 : 2)}
-    ${aiUnavailable ? '<div class="lab-error" role="alert"><b>暂不可用</b><p>AI 诊断暂不可用，请重试。</p><button type="button" class="btn btn-sm" data-act="capabilities-retry"><svg><use href="#i-refresh"/></svg>重试</button></div>' : ''}
+    ${aiUnavailable ? '<div class="lab-error" role="alert"><b>暂不可用</b><p>云端诊断暂不可用，请重试。</p><button type="button" class="btn btn-sm" data-act="capabilities-retry"><svg><use href="#i-refresh"/></svg>重试</button></div>' : ''}
     ${state.error ? `<div class="lab-error" role="alert"><b>诊断失败</b><p>${escapeHtml(state.error)}</p><button type="button" class="btn btn-sm" data-act="retry-train"><svg><use href="#i-refresh"/></svg>重试诊断</button></div>` : ''}
     ${state.loading ? `<div class="lab-loading"><span class="spin"></span>${escapeHtml(state.loadingMsg || '正在核对你的选项与依据…')}</div>` : ''}
     ${reanswer ? `<div class="hint-banner"><span class="tag warn">首答短提示</span><p>${escapeHtml(state.pendingDiagnosis?.hint || '回到原文核对你的依据。')}</p></div>` : ''}
+    ${m.number ? `<div class="card drill-prompt">
+      <p class="q-stem">${escapeHtml(m.question.stem)}</p>
+      <div class="drill-jumps">
+        ${paragraphJump || `<button class="btn btn-sm" type="button" data-act="jump" data-id="${m.evidence[0]}">定位当前空</button>`}
+        <button class="btn btn-sm" type="button" data-act="jump-choices">${m.paragraphLabels ? '去答题区' : '查看词库'}</button>
+      </div>
+    </div>` : ''}
     <section class="card stage-card">
       <div class="card-head">
         <span class="chip t"><svg><use href="#i-book"/></svg></span>
@@ -395,7 +464,7 @@ function answerHtml() {
     </section>
     <section class="card stage-card">
       <div class="card-body question-body">
-        <p class="q-stem">${escapeHtml(m.question.stem)}</p>
+        <p class="q-stem" id="labQuestionStem" tabindex="-1">${escapeHtml(m.question.stem)}</p>
         ${optionList(m, d)}
         ${evidencePicker(d)}
         <div class="conf-label">你对这个答案的信心程度</div>
@@ -465,12 +534,15 @@ function validatedDiff(diagnosis, material) {
   const evidenceSentences = diagnosis.correct_evidence_ids.map(id => findSentence(material, id)).filter(Boolean);
   const leftSentence = evidenceSentences.find(s => contains(s.text, left));
   if (!leftSentence) return null;
+  if (material.paragraphLabels && contains(material.question.stem, right)) {
+    return { left, right, leftSentence, option: material.question.stem, optionLabel: '题干陈述', relation: '≈', termLabel: '题干用词' };
+  }
   const chosenText = optionText(material, diagnosis.chosen);
   const correctText = optionText(material, diagnosis.correct_option);
   if (!contains(chosenText, right) && !contains(correctText, right)) return null;
   const useCorrect = !contains(chosenText, right) && contains(correctText, right);
   return {
-    left, right, leftSentence, useCorrect,
+    left, right, leftSentence, relation: '≠', termLabel: '选项用词',
     optionLabel: useCorrect ? '正确选项' : '你的选项',
     option: useCorrect ? correctText : chosenText,
   };
@@ -488,13 +560,17 @@ function evidenceCard(diagnosis, material) {
         <p class="cmp-text">${markWord(diff.leftSentence.text, diff.left)}</p>
         <div class="cmp-mark">原文用词：<mark>${escapeHtml(diff.left)}</mark></div>
       </div>
-      <div class="cmp-arrow" aria-hidden="true">≠</div>
+      <div class="cmp-arrow" aria-hidden="true">${diff.relation}</div>
       <div class="cmp-col">
         <div class="cmp-label">${escapeHtml(diff.optionLabel)}</div>
         <p class="cmp-text">${markWord(diff.option, diff.right)}</p>
-        <div class="cmp-mark">选项用词：<mark>${escapeHtml(diff.right)}</mark></div>
+        <div class="cmp-mark">${diff.termLabel}：<mark>${escapeHtml(diff.right)}</mark></div>
       </div>
-    </div>` : '<p class="diff-none">本题没有可并排标记的英文差异，仅给出文字诊断。</p>';
+    </div>` : material.tag === READING_TYPES.banked ? `
+    <div class="compare">
+      <div class="cmp-col"><div class="cmp-label">你的选词</div><p class="cmp-text">${escapeHtml(optionText(material, diagnosis.chosen))}</p></div>
+      <div class="cmp-col"><div class="cmp-label">参考选词</div><p class="cmp-text">${escapeHtml(optionText(material, diagnosis.correct_option))}</p></div>
+    </div>` : '';
   return `<div class="evidence-card ${tone}">
     <div class="ec-head">
       <span class="tag ${tone}">${escapeHtml(label)}</span>
@@ -507,7 +583,7 @@ function evidenceCard(diagnosis, material) {
 
 function judgementSourceLabel(material, diagnosis) {
   if (diagnosis.source === 'ai') {
-    return material.referenceAnswer ? '用户提供的参考答案 · AI 诊断' : '答案与错因由 AI 判断';
+    return material.referenceAnswer ? '用户提供的参考答案 · 云端诊断' : '答案与错因由云端判断';
   }
   return '答案与证据：原创题原文核对';
 }
@@ -549,12 +625,7 @@ function resultHtml(isTransfer = false) {
     </div>
   </div>`;
 
-  return `
-    ${stageHead(material.sourceLabel, isTransfer ? state.transfer.item.title : material.title)}
-    ${stepBar(isTransfer ? 5 : 4)}
-    ${verdict}
-    ${warning}
-    <section class="card stage-card result-passage">
+  const passage = `<section class="card stage-card result-passage">
       <div class="card-head">
         <span class="chip t"><svg><use href="#i-book"/></svg></span>
         <div><h2>原文与依据</h2><p class="hint">正确证据标绿，你的证据标蓝；点下方证据可跳转并高亮</p></div>
@@ -563,7 +634,13 @@ function resultHtml(isTransfer = false) {
         correct: new Set(diagnosis.correct_evidence_ids),
         student: new Set(diagnosis.student_evidence_ids),
       })}</div>
-    </section>
+    </section>`;
+  return `
+    ${stageHead(material.sourceLabel, material.title)}
+    ${stepBar(isTransfer ? 5 : 4)}
+    ${verdict}
+    ${warning}
+    ${state.material?.number ? '' : passage}
     ${canDiagnose ? `
       <div class="evidence-grid">
         ${evidenceList(material, diagnosis.student_evidence_ids, isTransfer ? '你选的证据' : '你选的证据（首答）', 'student')}
@@ -577,7 +654,8 @@ function resultHtml(isTransfer = false) {
            <button type="button" class="btn" data-act="pick">换一篇</button>`
         : `<button type="button" class="btn btn-primary" data-act="transfer"><svg><use href="#i-arrow"/></svg>做一道同类新题</button>
            <button type="button" class="btn" data-act="summary">查看本次结果</button>`}
-    </div>`;
+    </div>
+    ${state.material?.number ? passage : ''}`;
 }
 
 function transferAnswerHtml() {
@@ -672,7 +750,7 @@ function summaryHtml() {
     ${state.transfer?.diagnosis ? `<div class="summary-note">同类题 ID：${escapeHtml(state.transfer.item.id)} · 原文证据 ID：${escapeHtml(state.transfer.diagnosis.correct_evidence_ids.join(' / ') || '无')} · 判断来源：${escapeHtml(judgementSourceLabel(state.transfer.item, state.transfer.diagnosis))}</div>` : ''}
     <div class="advice-card"><span class="tag t">下一步</span><p>${escapeHtml(advice)}</p></div>
     <div class="stage-actions">
-      <button type="button" class="btn btn-primary" data-act="pick"><svg><use href="#i-book"/></svg>再练一篇</button>
+      <button type="button" class="btn btn-primary" data-act="${state.material?.number ? 'next-question' : 'pick'}"><svg><use href="#i-book"/></svg>${state.material?.number ? nextQuestion() ? '继续下一道待复盘题' : '返回题型作战中心' : '再练一篇'}</button>
       <button type="button" class="btn" data-act="restart">重做本篇</button>
     </div>`;
 }
@@ -765,6 +843,11 @@ function paintCustomScan() {
   }
   const retry = labStage.querySelector('[data-act="custom-scan-retry"]');
   if (retry) retry.hidden = !customScan.retry;
+  const fallback = labStage.querySelector('[data-act="custom-scan-text"]');
+  if (fallback) {
+    fallback.hidden = !customScan.textFallback;
+    fallback.disabled = customScan.busy;
+  }
   const clear = labStage.querySelector('[data-act="custom-scan-clear"]');
   if (clear) clear.hidden = !customScan.preview;
   const rotate = labStage.querySelector('[data-act="custom-scan-rotate"]');
@@ -788,18 +871,20 @@ function resetCustomScan() {
   customScan.text = '';
   customScan.preview = '';
   customScan.retry = false;
+  customScan.textFallback = false;
   customScan.rotate = 0;
   customScan.doc = null;
   customScan.qIndex = 0;
 }
 
-async function runCustomScan(file, { bypassCache = false } = {}) {
+async function runCustomScan(file, { bypassCache = false, structured = true } = {}) {
   if (customScan.busy || !isFeatureEnabled('scan')) return;
   customScan.lastFile = file;
   const form = state.customForm || blankCustomForm();
   if (String(form.text || '').trim() && !window.confirm('识别结果会替换当前原文与题目，继续吗？')) return;
   customScan.busy = true;
   customScan.retry = false;
+  customScan.textFallback = false;
   customScan.controller = new AbortController();
   const timer = setTimeout(() => customScan.controller.abort(), 90000);
   paintCustomScan();
@@ -808,7 +893,7 @@ async function runCustomScan(file, { bypassCache = false } = {}) {
     const res = await transcribePhoto(file, {
       target: 'reading',
       level: form.level === 'CET6' ? 'CET6' : 'CET4',
-      structured: true,
+      structured,
       rotate: customScan.rotate,
       bypassCache,
       signal: customScan.controller.signal,
@@ -839,6 +924,7 @@ async function runCustomScan(file, { bypassCache = false } = {}) {
     $('lab-custom-text')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast('已导入原文，可先校对');
   } catch (err) {
+    customScan.textFallback = structured && err?.code === 'ai_scan_invalid';
     if (customScan.controller?.signal.aborted) setCustomScanStatus('error', '识别超时或已取消，可重试或重新拍照。', !!customScan.lastFile);
     else setCustomScanStatus('error', aiErrorMessage(err), !!customScan.lastFile);
   } finally {
@@ -854,17 +940,13 @@ function customHtml() {
   const scanEnabled = isFeatureEnabled('scan');
   const trainEnabled = isFeatureEnabled('train');
   return `
-    ${stageHead('自带材料 · AI 诊断', '粘贴一篇阅读与一道题')}
+    ${stageHead('自带材料 · 云端诊断', '粘贴一篇阅读与一道题')}
     ${stepBar(2)}
     <section class="card stage-card">
       <div class="card-body custom-form">
         <div class="cf-row">
           <span class="cf-label">考试级别</span>
-          <div class="seg mini" id="lab-custom-level" data-level="${f.level}">
-            <span class="thumb"></span>
-            <button type="button" data-act="custom-level" data-level="CET4" aria-pressed="${f.level === 'CET4'}">四级</button>
-            <button type="button" data-act="custom-level" data-level="CET6" aria-pressed="${f.level === 'CET6'}">六级</button>
-          </div>
+          <span>${currentExamLevel() === 'CET6' ? '六级 CET-6' : '四级 CET-4'}</span>
         </div>
         <label class="cf-label" for="lab-custom-text">阅读原文 <span class="muted">（按句号等自动切句，最多 60 句）</span></label>
         <div class="scan-inline">
@@ -873,6 +955,7 @@ function customHtml() {
               <button type="button" class="btn btn-sm" data-act="custom-scan"${customScan.busy ? ' disabled' : ''}><svg><use href="#i-camera"/></svg>拍照导入原文与题目</button>
               <button type="button" class="btn btn-sm btn-ghost" data-act="custom-scan-rotate"${customScan.preview ? '' : ' hidden'}>旋转 90°</button>
               <button type="button" class="btn btn-sm btn-ghost" data-act="custom-scan-retry"${customScan.retry ? '' : ' hidden'}>重试识别</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-act="custom-scan-text"${customScan.textFallback ? '' : ' hidden'}>仅识别文字</button>
               <button type="button" class="btn btn-sm btn-ghost" data-act="custom-scan-clear"${customScan.preview ? '' : ' hidden'}>移除照片</button>
               <span class="scan-inline-hint">拍照、相册、拖拽或 Ctrl+V 粘贴；识别后可校对</span>
             </div>
@@ -890,11 +973,11 @@ function customHtml() {
         ${['A', 'B', 'C', 'D'].map(k => `<div class="cf-opt"><span>${k}</span><input data-field="opt-${k}" maxlength="300" value="${escapeHtml(f.options[k] || '')}" placeholder="选项 ${k}" /></div>`).join('')}
         <label class="cf-label" for="lab-custom-answer">用户提供的参考答案 <span class="muted">（可选；填写后会以此为准核对）</span></label>
         <select id="lab-custom-answer" data-field="answer">
-          <option value="" ${!f.answer ? 'selected' : ''}>无参考答案，AI 判断</option>
+          <option value="" ${!f.answer ? 'selected' : ''}>无参考答案，由云端判断</option>
           ${['A', 'B', 'C', 'D'].map(k => `<option value="${k}" ${f.answer === k ? 'selected' : ''}>${k}</option>`).join('')}
         </select>
         <button type="button" class="btn btn-primary btn-lg" data-act="start-custom" ${trainEnabled ? '' : 'disabled'}>${trainEnabled ? '<svg><use href="#i-target"/></svg>进入作答' : '暂不可用'}</button>
-        <p class="submit-note">${trainEnabled ? '自带题会调用 AI；诊断只引用你原文中的句子 ID，找不到的引句不会展示。' : 'AI 暂不可用，请重试。'}</p>
+        <p class="submit-note">${trainEnabled ? '自带题会调用云端服务；诊断只引用你原文中的句子 ID，找不到的引句不会展示。' : '云端诊断暂不可用，请重试。'}</p>
         ${trainEnabled ? '' : '<button type="button" class="btn btn-sm" data-act="capabilities-retry"><svg><use href="#i-refresh"/></svg>重试</button>'}
       </div>
     </section>`;
@@ -908,7 +991,8 @@ function currentDraft() {
 
 function render() {
   updateLabModeBadge();
-  document.querySelectorAll('.preset').forEach(el => {
+  renderDrillProgress();
+  $('labPresetList').querySelectorAll('.preset').forEach(el => {
     el.classList.toggle('active', state.mode === 'preset' && el.dataset.id === state.material?.id);
   });
   if (state.screen === 'pick' || !state.material && state.screen !== 'custom') {
@@ -1012,11 +1096,12 @@ function startPreset(preset) {
 }
 
 function blankCustomForm() {
-  return { level: 'CET4', text: '', stem: '', options: { A: '', B: '', C: '', D: '' }, answer: '' };
+  return { level: currentExamLevel(), text: '', stem: '', options: { A: '', B: '', C: '', D: '' }, answer: '' };
 }
 
 function openCustom() {
   if (!state.customForm) state.customForm = blankCustomForm();
+  state.customForm.level = currentExamLevel();
   resetCustomScan();
   state.mode = 'custom';
   state.material = null;
@@ -1148,9 +1233,9 @@ async function submitCustomTrain() {
       return false;
     });
     if (failed) throw new Error(failed);
-    if (!result) throw new Error('AI 未返回诊断结果，请重试。');
+    if (!result) throw new Error('云端未返回诊断结果，请重试。');
     const normalized = normalizeDiagnosis(result, m, attempt);
-    if (!normalized) throw new Error('AI 未给出可核对的正确项，请重试。');
+    if (!normalized) throw new Error('云端未给出可核对的正确项，请重试。');
     const requestId = res.headers.get('x-request-id');
     if (isCloudRequestId(requestId)) normalized.requestId = requestId;
     state.pendingDiagnosis = normalized;
@@ -1228,8 +1313,18 @@ async function loadTransfer() {
     error: '',
   };
   if (state.mode === 'preset') {
-    const item = state.material?.transfer || null;
+    const alternate = readingType === 'banked' && errorType?.startsWith('word_') && state.material.errorType !== errorType
+      ? currentPresets().find(preset => preset.errorType === errorType)
+      : null;
+    const item = alternate ? normalizeTransfer(alternate.transfer, errorType) : state.material.transfer;
     state.transfer = { ...base, item, error: item ? '' : '本篇没有内置同类题，请换一篇。' };
+    setScreen('transfer');
+    return;
+  }
+  if (state.material?.level === 'CET6') {
+    const preset = presetsForLevel('CET6').find(item => item.errorType === wanted);
+    const item = preset?.transfer ? normalizeTransfer(preset.transfer, wanted, 'ai') : null;
+    state.transfer = { ...base, item, error: item ? '' : '暂无对应的六级同类题。' };
     setScreen('transfer');
     return;
   }
@@ -1295,6 +1390,7 @@ function restartSame() {
 }
 
 function goPick() {
+  if (readingType !== 'careful') { returnToReadingCenter(); return; }
   state.screen = 'pick';
   state.mode = 'preset';
   state.material = null;
@@ -1329,7 +1425,7 @@ function updateLabModeBadge() {
   if (!el) return;
   if (state.mode === 'custom') {
     const enabled = isFeatureEnabled('train');
-    el.textContent = enabled ? '自带题 · AI 诊断可用' : '自带题 · AI 诊断暂不可用';
+    el.textContent = enabled ? '自带题 · 云端诊断可用' : '自带题 · 云端诊断暂不可用';
     el.dataset.mode = enabled ? 'live' : 'down';
   } else {
     el.textContent = '预置练习 · 原创题 · 原文核对';
@@ -1338,27 +1434,93 @@ function updateLabModeBadge() {
 }
 
 function renderPresetList() {
-  $('labItemCount').textContent = `${LAB_ITEM_COUNT} 道原创练习`;
-  $('labItemBreakdown').textContent = `${LAB_PRESETS.length} 道主练习 · ${LAB_ITEM_COUNT - LAB_PRESETS.length} 道同类题`;
-  $('labPresetList').innerHTML = LAB_PRESETS.map(p => `
-    <button type="button" class="preset" data-id="${p.id}">
-      <span class="preset-top"><span class="preset-tag">${escapeHtml(p.tag)}</span><span class="preset-lv">${p.level === 'CET6' ? '六级' : '四级'}</span></span>
-      <b>${escapeHtml(p.title)}</b>
-      <span class="preset-blurb">${escapeHtml(p.blurb)}</span>
+  const presets = currentPresets();
+  const transfers = presets.filter(p => p.transfer).length;
+  const careful = readingType === 'careful';
+  $('labStationLevel').textContent = `${draftLevel === 'CET6' ? 'CET-6' : 'CET-4'} · ${READING_TYPES[readingType]}`;
+  $('labStationTitle').textContent = `${READING_TYPES[readingType]}作战训练`;
+  $('labStationGuide').textContent = '作答、点选原文依据并标记信心。根据短提示重答，再看错因证据卡和同类新题。';
+  $('labStationNote').textContent = careful
+    ? '原创题支持离线训练。自带题支持粘贴或拍照导入，诊断时使用云端服务。'
+    : readingType === 'banked'
+      ? '逐空训练。词库中每个正确词只使用一次，先判断词性，再核对搭配和上下文。'
+      : '逐题训练。同一段可以匹配多条陈述，点选最能支撑陈述的原文句子。';
+  $('labPickTitle').textContent = careful ? '选择材料' : '题目导航';
+  for (const id of ['labCustomBtn', 'labSideCustomBtn', 'labCustomDivider']) $(id).hidden = !careful;
+  $('labPanel').dataset.kind = readingType;
+  $('labItemCount').textContent = `${presets.length} 道主练习`;
+  $('labItemBreakdown').textContent = `${presets.length} 道主练习 · ${transfers} 道同类题`;
+  $('labPresetList').innerHTML = presets.map(p => `
+    <button type="button" class="preset${p.number ? ' drill-item' : ''}" data-id="${p.id}"${p.number ? ` title="${escapeHtml(p.blurb)}"` : ''}>
+      ${p.number ? '' : `<span class="preset-top"><span class="preset-tag">${escapeHtml(p.tag)}</span><span class="preset-lv">${p.level === 'CET6' ? '六级' : '四级'}</span></span>`}
+      <b>${p.number ? `第 ${p.number} 题` : escapeHtml(p.title)}</b>
+      ${p.number ? '<span class="drill-item-status"></span>' : `<span class="preset-blurb">${escapeHtml(p.blurb)}</span>`}
     </button>`).join('');
+}
+
+function drillDraft(presetId) {
+  return readDraft(`cet.lab.v1.${draftLevel}.${readingType}.${presetId}`);
+}
+
+function renderDrillProgress() {
+  const progress = $('labPickProgress');
+  if (readingType === 'careful') {
+    progress.textContent = '预置练习 · 原创题 · 原文核对';
+    return;
+  }
+  let reviewed = 0;
+  let correct = 0;
+  let transferred = 0;
+  for (const button of $('labPresetList').querySelectorAll('.preset')) {
+    const draft = drillDraft(button.dataset.id);
+    if (draft?.diagnosis) reviewed++;
+    if (draft?.diagnosis?.answer_correct) correct++;
+    if (draft?.transfer?.diagnosis) transferred++;
+    button.querySelector('.drill-item-status').textContent = draft?.transfer?.diagnosis ? '同类题已完成'
+      : draft?.diagnosis ? '已复盘' : draft?.draft?.choice || draft?.attempt ? '已有作答' : '待作答';
+    if (button.dataset.id === questionId) button.setAttribute('aria-current', 'step');
+    else button.removeAttribute('aria-current');
+  }
+  progress.textContent = `已复盘 ${reviewed} / ${currentPresets().length} · 首答对 ${correct} · 同类题 ${transferred}`;
+}
+
+function nextQuestion() {
+  const presets = currentPresets();
+  const index = presets.findIndex(item => item.id === questionId);
+  return [...presets.slice(index + 1), ...presets.slice(0, index)].find(item => !drillDraft(item.id)?.diagnosis);
 }
 
 $('labPresetList').addEventListener('click', e => {
   const btn = e.target.closest('.preset');
   if (!btn) return;
-  const preset = findPreset(btn.dataset.id);
-  if (preset) startPreset(preset);
+  const preset = currentPresets().find(item => item.id === btn.dataset.id);
+  if (!preset || requestBusy()) return;
+  if (readingType === 'careful') startPreset(preset);
+  else openStationQuestion(preset);
 });
 
-$('labStartBtn').addEventListener('click', () => { if (LAB_PRESETS[0]) startPreset(LAB_PRESETS[0]); });
-$('labEmptyStart').addEventListener('click', () => { if (LAB_PRESETS[0]) startPreset(LAB_PRESETS[0]); });
-$('labCustomBtn').addEventListener('click', openCustom);
-$('labSideCustomBtn').addEventListener('click', openCustom);
+function startVisibleReading() {
+  if (readingType === 'careful' && state.screen === 'pick') startPreset(currentPresets()[0]);
+  else if (readingType !== 'careful' && !questionId) openStationQuestion(currentPresets()[0]);
+  focusStage();
+}
+
+$('labStartBtn').addEventListener('click', startVisibleReading);
+$('labEmptyStart').addEventListener('click', startVisibleReading);
+$('labCustomBtn').addEventListener('click', () => { if (!requestBusy()) openCustom(); });
+$('labSideCustomBtn').addEventListener('click', () => { if (!requestBusy()) openCustom(); });
+$('labBackBtn').addEventListener('click', returnToReadingCenter);
+$('toolTrainCustom').addEventListener('click', () => {
+  if (!switchReadingType('careful')) return;
+  if (requestBusy()) return;
+  const text = $('toolInput').value.trim();
+  if (text && !state.customForm?.text) state.customForm = { ...blankCustomForm(), ...state.customForm, level: draftLevel, text };
+  showTab('drill');
+  if (state.screen !== 'custom') openCustom();
+  else render();
+  $('tab-drill').textContent = `${READING_TYPES.careful}训练`;
+  focusStage();
+});
 
 labStage.addEventListener('click', e => {
   const btn = e.target.closest('[data-act]');
@@ -1368,6 +1530,11 @@ labStage.addEventListener('click', e => {
   if (act === 'opt') { pickOption(btn.dataset.key); return; }
   if (act === 'conf') { pickConfidence(btn.dataset.conf); return; }
   if (act === 'jump') { scrollToSentence(btn.dataset.id); return; }
+  if (act === 'jump-choices') {
+    $('labQuestionStem').focus({ preventScroll: true });
+    $('labQuestionStem').scrollIntoView({ block: 'center' });
+    return;
+  }
   if (act === 'submit') { submitAnswer(); return; }
   if (act === 'retry-train') { if (state.attempt) submitCustomTrain(); return; }
   if (act === 'reanswer') { startReanswer(); return; }
@@ -1377,10 +1544,15 @@ labStage.addEventListener('click', e => {
   if (act === 'retry-transfer') { loadTransfer(); return; }
   if (act === 'submit-transfer') { submitTransfer(); return; }
   if (act === 'summary') { setScreen('summary'); return; }
+  if (act === 'next-question') {
+    const next = nextQuestion();
+    if (next) openStationQuestion(next);
+    else returnToReadingCenter();
+    return;
+  }
   if (act === 'restart') { restartSame(); return; }
   if (act === 'pick') { goPick(); return; }
   if (act === 'start-custom') { startCustom(); return; }
-  if (act === 'custom-level') { state.customForm.level = btn.dataset.level === 'CET6' ? 'CET6' : 'CET4'; saveState(); render(); return; }
   if (act === 'capabilities-retry') { void refreshCapabilities(); return; }
   if (act === 'custom-scan') { if (isFeatureEnabled('scan')) $('lab-scan-file')?.click(); return; }
   if (act === 'custom-scan-rotate') {
@@ -1390,10 +1562,11 @@ labStage.addEventListener('click', e => {
     return;
   }
   if (act === 'custom-scan-retry') { if (customScan.lastFile) runCustomScan(customScan.lastFile, { bypassCache: true }); return; }
+  if (act === 'custom-scan-text') { if (customScan.lastFile) runCustomScan(customScan.lastFile, { structured: false }); return; }
   if (act === 'custom-q') { applyImportedQuestion(Number(btn.dataset.idx)); return; }
   if (act === 'custom-scan-clear') {
     if (customScan.busy) return;
-    customScan.preview = ''; customScan.tone = ''; customScan.text = ''; customScan.retry = false;
+    customScan.preview = ''; customScan.tone = ''; customScan.text = ''; customScan.retry = false; customScan.textFallback = false;
     customScan.doc = null; customScan.qIndex = 0; customScan.rotate = 0;
     paintCustomScan();
     render();
@@ -1432,45 +1605,98 @@ wirePhotoDropPaste(labStage, file => {
   runCustomScan(file);
 }, { onError: msg => toast(msg, 'err'), enabled: () => state.screen === 'custom' && isFeatureEnabled('scan') });
 
-/* ---------------- sub-panel nav ---------------- */
-function showPanel(which, persist = true) {
-  const lab = which !== 'tool';
-  $('labPanel').hidden = !lab;
-  $('toolPanel').hidden = lab;
-  $('subtab-lab').setAttribute('aria-selected', String(lab));
-  $('subtab-tool').setAttribute('aria-selected', String(!lab));
-  if (persist) { try { localStorage.setItem('cet.reading.panel', lab ? 'lab' : 'tool'); } catch { /* ignore */ } }
-}
-$('subtab-lab').addEventListener('click', () => showPanel('lab'));
-$('subtab-tool').addEventListener('click', () => showPanel('tool'));
-
 /* ---------------- init ---------------- */
-const countNode = document.getElementById('labItemCount');
-const breakdownNode = document.getElementById('labItemBreakdown');
-if (countNode) countNode.textContent = `${LAB_ITEM_COUNT} 道`;
-if (breakdownNode) breakdownNode.textContent = `${LAB_PRESETS.length} 主题 + ${LAB_PRESETS.length} 同类`;
 renderPresetList();
-const restored = restoreState();
-if (restored) render(); else { state.screen = 'pick'; render(); }
-updateLabModeBadge();
+restoreState();
+render();
 onCapabilities(() => { updateLabModeBadge(); if (state.screen === 'custom' || state.screen === 'answer') render(); });
 
-let savedPanel = 'lab';
-try { const p = localStorage.getItem('cet.reading.panel'); if (p === 'tool') savedPanel = 'tool'; } catch { /* ignore */ }
-showPanel(savedPanel, false);
+function requestBusy() {
+  if (!state.loading && !customScan.busy && !state.transfer?.loading) return false;
+  toast('请等当前阅读请求结束后再切换练习。');
+  return true;
+}
 
-// expose a tiny hook for local UI checks / tests without affecting production
-export function openReadingLab({ presetId = null, startPresetMaterial = false } = {}) {
-  showPanel('lab');
-  showTab('reading');
-  if (presetId && startPresetMaterial) {
-    const preset = findPreset(presetId);
-    if (preset) startPreset(preset);
+window.addEventListener('cet:beforelevelchange', event => {
+  if (requestBusy()) event.preventDefault();
+});
+window.addEventListener('cet:levelchange', () => {
+  clearTimeout(saveTimer);
+  saveState();
+  draftLevel = currentExamLevel();
+  readingType = 'careful';
+  questionId = '';
+  resetCustomScan();
+  Object.assign(state, createState());
+  restoreState();
+  renderPresetList();
+  render();
+});
+
+function switchReadingType(kind) {
+  if (readingType === kind) return true;
+  if (requestBusy()) return false;
+  clearTimeout(saveTimer);
+  saveState();
+  resetCustomScan();
+  readingType = kind;
+  questionId = '';
+  Object.assign(state, createState());
+  if (kind === 'careful') restoreState();
+  renderPresetList();
+  render();
+  return true;
+}
+
+function openStationQuestion(preset) {
+  if (!preset || requestBusy()) return;
+  if (questionId === preset.id && state.screen !== 'pick') { focusStage(); return; }
+  clearTimeout(saveTimer);
+  saveState();
+  questionId = preset.id;
+  const key = selectionKey(draftLevel, readingType);
+  selections.set(key, questionId);
+  try { localStorage.setItem(key, questionId); } catch { /* keep selection in memory */ }
+  Object.assign(state, createState());
+  if (restoreState()) render();
+  else {
+    startPreset(preset);
+    const previous = readDraft(`cet.station.drill.${draftLevel}.${readingType}`);
+    const answer = previous?.answers?.[preset.originalIndex ?? preset.number - 1];
+    const option = preset.question.options.find(item => readingType === 'banked' ? item.text === answer : item.key === answer);
+    if (option) pickOption(option.key);
   }
-  const targetId = presetId || state.material?.id || LAB_PRESETS[0]?.id;
-  const target = [...document.querySelectorAll('.preset')].find(button => button.dataset.id === targetId)
-    || document.querySelector('.preset');
-  if (target) setTimeout(() => target.focus({ preventScroll: true }), 0);
+  focusStage();
+}
+
+function focusStage() {
+  if (!labStage.hidden) {
+    labStage.tabIndex = -1;
+    labStage.focus({ preventScroll: true });
+    labStage.scrollIntoView({ block: 'start' });
+  }
+}
+
+function returnToReadingCenter() {
+  window.dispatchEvent(new CustomEvent('cet:readingtype', { detail: { kind: readingType } }));
+  showTab('command');
+  $('commandContinue').focus();
+}
+
+export function openReadingLab({ kind = 'careful', presetId = null } = {}) {
+  if (!switchReadingType(kind) || (presetId && requestBusy())) return;
+  showTab('drill');
+  $('tab-drill').textContent = `${READING_TYPES[kind]}训练`;
+  document.title = `${READING_TYPES[kind]}作战训练 · StudyHack`;
+  const presets = currentPresets();
+  const preset = presets.find(item => item.id === presetId);
+  if (kind !== 'careful') {
+    openStationQuestion(preset || readingProgress(draftLevel, kind) || presets[0]);
+    return;
+  }
+  if (preset && state.material?.id !== preset.id) startPreset(preset);
+  else if (state.screen === 'pick') startPreset(presets[0]);
+  focusStage();
 }
 
 export const __labState = state;

@@ -17,7 +17,17 @@ export const GRAPH_NODES = [
   { id: 'translation', x: 354, y: 172, z: -88, peripheral: true },
 ];
 
-const MOBILE_IDS = new Set(GRAPH_NODES.filter(node => node.mobilePrimary).map(node => node.id));
+const stationErrorNodes = {
+  banked: ['word_form', 'word_collocation', 'word_context'],
+  matching: ['matching_paraphrase', 'matching_keyword_only', 'right_answer_wrong_evidence'],
+};
+
+export function graphNodesFor(kind) {
+  const errors = stationErrorNodes[kind];
+  if (!errors) return GRAPH_NODES;
+  return GRAPH_NODES.filter((node, i) => i < 4 || (!errors.includes(node.id) && node.id !== 'detail_mismatch' && node.id !== 'not_supported'))
+    .map((node, i) => i >= 1 && i <= 3 ? { ...node, id: errors[i - 1] } : node);
+}
 const FOCAL = 940;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -50,7 +60,7 @@ function project(node, yaw, pitch) {
 }
 
 function visibleNodes(compact) {
-  return compact ? GRAPH_NODES.filter(node => MOBILE_IDS.has(node.id)) : GRAPH_NODES;
+  return compact ? state.nodes.filter(node => node.mobilePrimary) : state.nodes;
 }
 
 function layoutNodes(width, height, compact) {
@@ -90,6 +100,7 @@ function layoutNodes(width, height, compact) {
 
 const state = {
   selected: 'reading',
+  nodes: GRAPH_NODES,
   records: [],
   zoom: 1,
   yaw: 0,
@@ -250,7 +261,7 @@ function nodeHtml(node, position, index) {
   if (node.core) classes.push('core');
   if (node.peripheral) classes.push('peripheral');
   if (state.flash?.nodeId === node.id) classes.push('record-flash');
-  const hidden = state.compact && !MOBILE_IDS.has(node.id);
+  const hidden = state.compact && !node.mobilePrimary;
   return `<button type="button" class="${classes.join(' ')}"
     data-node="${node.id}" data-side="${position.side}" data-mobile-primary="${Boolean(node.mobilePrimary)}"
     data-recorded="${count > 0}" aria-pressed="${state.selected === node.id}"${hidden ? ' hidden' : ''}
@@ -291,10 +302,10 @@ function mobileRowHtml(node) {
 }
 
 function updateMobileList() {
-  refs.mobileList.innerHTML = GRAPH_NODES.map(mobileRowHtml).join('');
+  refs.mobileList.innerHTML = state.nodes.map(mobileRowHtml).join('');
   refs.mobileList.hidden = !mobileOpen;
   refs.allNodes.setAttribute('aria-expanded', String(mobileOpen));
-  refs.allNodeCount.textContent = String(GRAPH_NODES.length);
+  refs.allNodeCount.textContent = String(state.nodes.length);
 }
 
 function renderGraph() {
@@ -308,14 +319,14 @@ function renderGraph() {
   const core = state.positions.get('reading');
   refs.orbit.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
   refs.scenery.innerHTML = sceneryHtml(rect.width, rect.height, state.positions);
-  refs.links.innerHTML = GRAPH_NODES
+  refs.links.innerHTML = state.nodes
     .filter(node => node.id !== 'reading' && state.positions.has(node.id))
     .map(node => linkHtml(state.positions.get(node.id), core))
     .join('');
   const ordered = [...state.positions.values()].sort((a, b) => a.depthScale - b.depthScale);
   const corePosition = state.positions.get('reading') || { x: rect.width / 2, y: rect.height / 2 };
   const offMap = state.compact
-    ? GRAPH_NODES.filter(node => !state.positions.has(node.id))
+    ? state.nodes.filter(node => !state.positions.has(node.id))
       .map(node => ({ item: node, x: corePosition.x, y: corePosition.y, side: 'left', depthScale: 1 }))
     : [];
   refs.nodes.innerHTML = [...ordered, ...offMap].map((position, index) => nodeHtml(position.item, position, index)).join('');
@@ -397,13 +408,14 @@ function scheduleRender() {
 
 function setSelected(nodeId) {
   state.selected = nodeId;
-  if (!MOBILE_IDS.has(nodeId)) state.hover = null;
+  if (!state.nodes.some(node => node.id === nodeId && node.mobilePrimary)) state.hover = null;
   renderGraph();
 }
 
-function setData({ selected, records }) {
+function setData({ selected, records, kind }) {
   state.selected = selected;
   state.records = records;
+  state.nodes = graphNodesFor(kind);
   renderGraph();
 }
 

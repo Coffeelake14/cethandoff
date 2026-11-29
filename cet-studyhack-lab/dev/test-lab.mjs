@@ -29,7 +29,7 @@ const EXPECTED_ITEMS = {
   },
   'music-anxiety': {
     errorType: 'causal_inversion', answer: 'B', evidence: ['s3'],
-    traps: { A: 'not_supported', C: 'detail_mismatch', D: 'detail_mismatch' },
+    traps: { A: 'causal_inversion', C: 'detail_mismatch', D: 'detail_mismatch' },
   },
   'online-courses': {
     errorType: 'attitude_shift', answer: 'C', evidence: ['s3', 's4', 's5'],
@@ -41,7 +41,7 @@ const EXPECTED_ITEMS = {
   },
   'transfer-exercise': {
     errorType: 'causal_inversion', answer: 'B', evidence: ['s3'],
-    traps: { A: 'not_supported', C: 'scope_expansion', D: 'detail_mismatch' },
+    traps: { A: 'causal_inversion', C: 'scope_expansion', D: 'detail_mismatch' },
   },
   'transfer-screens': {
     errorType: 'attitude_shift', answer: 'C', evidence: ['s3', 's4', 's5'],

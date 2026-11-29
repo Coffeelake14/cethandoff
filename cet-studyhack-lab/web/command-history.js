@@ -151,7 +151,7 @@ export function recordMain({ attemptId, material, diagnosis, attempt, reanswer, 
       aligned: hasEvidence ? diagnosis.alignment === 'aligned' : null,
     },
     source: diagnosis.source === 'ai'
-      ? (material.referenceAnswer ? '用户提供的参考答案 · AI 诊断' : '答案与错因由 AI 判断')
+      ? (material.referenceAnswer ? '用户提供的参考答案 · 云端诊断' : '答案与错因由云端判断')
       : '答案与证据：原创题原文核对',
   });
 }
@@ -175,7 +175,7 @@ export function recordTransfer({ attemptId, material, diagnosis, submittedAt = D
       aligned: diagnosis.correct_evidence_ids?.length > 0 ? diagnosis.alignment === 'aligned' : null,
     },
     source: diagnosis.source === 'ai'
-      ? (material.referenceAnswer ? '用户提供的参考答案 · AI 诊断' : '答案与错因由 AI 判断')
+      ? (material.referenceAnswer ? '用户提供的参考答案 · 云端诊断' : '答案与错因由云端判断')
       : '答案与证据：原创题原文核对',
   });
 }

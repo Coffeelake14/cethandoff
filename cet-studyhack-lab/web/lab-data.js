@@ -17,6 +17,11 @@ export const ERROR_LABELS = {
   attitude_shift: '态度/语气变化',
   detail_mismatch: '细节错配',
   not_supported: '无中生有',
+  word_form: '词性或句法不符',
+  word_collocation: '搭配不当',
+  word_context: '语境不符',
+  matching_paraphrase: '段落与陈述不匹配',
+  matching_keyword_only: '相似词干扰',
   evidence_insufficient: '证据不足',
   right_answer_wrong_evidence: '答案对但依据不对',
   right_answer_uncertain: '答案对但信心不足',
@@ -104,7 +109,7 @@ const MUSIC_TRANSFER = {
   question: {
     stem: 'What did the small study suggest about exercise?',
     options: [
-      { key: 'A', text: 'Exercise can cure depression in all cases.' },
+      { key: 'A', text: 'Reduced stress released chemicals that caused the volunteers to exercise.' },
       { key: 'B', text: 'Physical activity may reduce stress through chemicals.' },
       { key: 'C', text: 'Walking for thirty minutes makes everyone calmer.' },
       { key: 'D', text: 'People with serious symptoms should stop exercising.' },
@@ -114,10 +119,10 @@ const MUSIC_TRANSFER = {
   evidence: ['s3'],
   traps: {
     A: {
-      type: 'not_supported',
-      diff: { left: 'reduce stress', right: 'cure depression in all cases' },
-      hint: '原文对“治愈抑郁”是肯定、否定还是保留？',
-      explanation: '原文明确说研究没有证明运动能治愈抑郁，选项把未经证实的结论说成事实，并夸大为 all cases，属于无中生有。',
+      type: 'causal_inversion',
+      diff: { left: 'chemicals that reduce stress', right: 'Reduced stress released chemicals' },
+      hint: '按原文标出运动和压力减轻的先后关系。',
+      explanation: '原文说运动可能促成压力减轻，选项反过来称压力减轻促成运动。',
     },
     C: {
       type: 'scope_expansion',
@@ -258,7 +263,7 @@ export const LAB_PRESETS = [
     question: {
       stem: 'Why did some anxious students perform better with music?',
       options: [
-        { key: 'A', text: 'Music directly raised their intelligence.' },
+        { key: 'A', text: 'Improved attention was what made the music reduce anxiety.' },
         { key: 'B', text: 'Music reduced their anxiety and thus helped attention.' },
         { key: 'C', text: 'Calm students needed music most.' },
         { key: 'D', text: 'Music increased their memory capacity.' },
@@ -268,10 +273,10 @@ export const LAB_PRESETS = [
     evidence: ['s3'],
     traps: {
       A: {
-        type: 'not_supported',
-        diff: { left: 'reduced anxiety', right: 'raised their intelligence' },
-        hint: '原文是否说音乐直接提高了智力？',
-        explanation: '原文明确说没有发现音乐本身提高智力或记忆；选项把降低焦虑后帮助注意力的结论改成了直接提高智力，缺乏原文依据。',
+        type: 'causal_inversion',
+        diff: { left: 'reduced anxiety', right: 'Improved attention' },
+        hint: '回到原文找出焦虑减轻和注意力改善的先后关系。',
+        explanation: '原文说音乐先减轻焦虑，焦虑减轻再帮助注意力。选项倒转了后两者的因果关系。',
       },
       C: {
         type: 'detail_mismatch',
@@ -347,8 +352,73 @@ export const LAB_ITEM_COUNT = LAB_PRESETS.reduce(
   0,
 );
 
+function cet6Question({ id, title, type, passages, stem, answers, evidence, hint, explanation }) {
+  return {
+    id, title, level: 'CET6', errorType: type, tag: ERROR_LABELS[type], blurb: hint,
+    passage: passages.map((text, i) => ({ id: `s${i + 1}`, para: i < 2 ? 1 : 2, text })),
+    question: { stem, answer: 'B', options: answers.map((text, i) => ({ key: 'ABCD'[i], text })) },
+    evidence: [`s${evidence}`],
+    traps: { A: { type, hint, explanation, diff: { left: '', right: '' } } },
+    correctNote: explanation,
+  };
+}
+
+const CET6_PRESETS = [
+  {
+    id: 'cet6-feedback', title: '公开同行评议真的更好吗？', type: 'scope_expansion',
+    passages: [
+      'Several journals have experimented with publishing reviewers’ reports alongside accepted articles.',
+      'While early-career authors in two disciplines reported that the extra transparency helped them interpret revisions, researchers warned that the finding could not be applied to every field.',
+      'In fields with small communities, reviewers may soften their criticisms when they expect their identities to be inferred.',
+      'The editors suggested comparing the effects before expanding the policy.',
+    ],
+    stem: 'What does the author say about the benefits of open peer review?',
+    answers: ['It benefits authors in every academic field.', 'Its reported benefits were limited to authors in particular disciplines.', 'It should be dropped in all small fields.', 'It prevents reviewers from being identified.'],
+    evidence: 2, hint: '留意研究结果适用的学科范围。', explanation: '原文只谈两个学科中的受访者，不能推广到所有学科。',
+    transfer: {
+      id: 'cet6-transfer-office', title: '弹性办公的试点结果', type: 'scope_expansion',
+      passages: ['A trial allowed staff in three departments to choose where to work.', 'Only teams with predictable schedules reported an improvement in coordination.', 'The company postponed a general rollout.'],
+      stem: 'Which outcome is supported by the trial?',
+      answers: ['Coordination improved across the entire company.', 'Teams with predictable schedules reported better coordination.', 'No department reported a benefit.', 'The policy was introduced company-wide.'],
+      evidence: 2, hint: '原文的结果属于哪些团队？', explanation: '改善只出现在日程可预期的团队。',
+    },
+  },
+  {
+    id: 'cet6-canopy', title: '树荫为什么让街道更凉？', type: 'causal_inversion',
+    passages: ['The city added trees along its most exposed streets.', 'The new canopy reduced surface temperatures by blocking direct sunlight.', 'Lower temperatures encouraged more residents to walk at midday.', 'The study followed the same streets for two summers.'],
+    stem: 'Why did more residents walk at midday?',
+    answers: ['Increased walking was what lowered temperatures.', 'A cooler street environment made walking more comfortable.', 'The study required residents to walk.', 'New traffic rules blocked the routes.'],
+    evidence: 3, hint: '核对街道变凉和步行增多的先后。', explanation: '凉爽先发生，步行增加是随后观察到的结果。',
+    transfer: {
+      id: 'cet6-transfer-storage', title: '图书馆的小型预约试点', type: 'causal_inversion',
+      passages: ['The library introduced advance reservations for its workshops.', 'Knowing the numbers in advance allowed staff to prepare the right amount of material.', 'As a result, fewer supplies were wasted.'],
+      stem: 'What explains the decline in waste?',
+      answers: ['Using fewer supplies caused staff to launch reservations.', 'Reservations told staff how much material to prepare.', 'The workshops attracted no visitors.', 'The library eliminated printed materials.'],
+      evidence: 2, hint: '先发生的是预约还是浪费下降？', explanation: '预约提供人数信息，备料更准才减少浪费。',
+    },
+  },
+  {
+    id: 'cet6-records', title: '研究公开的数据该留多久？', type: 'attitude_shift',
+    passages: ['The author once assumed that research data should remain permanently available.', 'After seeing a team struggle to honour participants’ consent, she began to reconsider.', 'She now favours time-limited public access when the data pose a privacy risk.', 'For non-sensitive datasets, she still supports long-term preservation.'],
+    stem: 'How did the author’s position change?',
+    answers: ['She continued to favour permanent public access for every dataset.', 'She came to support limits on public access for sensitive data.', 'She now rejects all efforts to preserve data.', 'She abandoned the value of sharing research.'],
+    evidence: 3, hint: '用 once 和 now 区分观点。', explanation: '作者从一律长期公开，转为对敏感数据限制公开时间。',
+    transfer: {
+      id: 'cet6-transfer-peer', title: '小组展示应该如何评分？', type: 'attitude_shift',
+      passages: ['At first, the instructor preferred one grade for the entire group.', 'After observing unequal participation, she changed the system.', 'She now combines a shared grade with a short individual assessment.'],
+      stem: 'What is the instructor’s position now?',
+      answers: ['She still wants a single grade based entirely on group work.', 'She wants to consider both group performance and individual work.', 'She wants to eliminate group presentations.', 'She only grades students who speak first.'],
+      evidence: 3, hint: '关注 now 引出的新做法。', explanation: '最终采用小组共用分数和个人分数相结合的方式。',
+    },
+  },
+].map(item => ({ ...cet6Question(item), transfer: cet6Question(item.transfer) }));
+
+export function presetsForLevel(level) {
+  return level === 'CET6' ? CET6_PRESETS : LAB_PRESETS;
+}
+
 export function findPreset(id) {
-  return LAB_PRESETS.find(p => p.id === id) || null;
+  return LAB_PRESETS.find(p => p.id === id) || CET6_PRESETS.find(p => p.id === id) || null;
 }
 
 export function presetCard(preset) {

@@ -17,7 +17,11 @@ const levelSeg = $('toolLevelSeg');
 const MAX_INPUT = 12000;
 const CHUNK_SIZE = 1100;
 
-let level = localStorage.getItem('cet.tool.level') === 'CET6' ? 'CET6' : 'CET4';
+function loadPreference(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+let level = loadPreference('cet.tool.level') === 'CET6' ? 'CET6' : 'CET4';
 let vocabData = null;
 
 const trans = { chunks: [], results: [], incomplete: [], live: '', busy: false };
@@ -41,7 +45,7 @@ function setLevel(next) {
   level = next;
   levelSeg.dataset.level = next;
   levelSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === next)));
-  localStorage.setItem('cet.tool.level', next);
+  try { localStorage.setItem('cet.tool.level', next); } catch { /* the selected level still applies in this tab */ }
 }
 
 function getText() {
@@ -52,7 +56,7 @@ function updateModeBadges() {
   const enabled = isFeatureEnabled('explain');
   const el = $('toolModeBadge');
   el.dataset.mode = enabled ? 'live' : 'down';
-  el.textContent = enabled ? 'AI 解析可用' : 'AI 解析暂不可用';
+  el.textContent = enabled ? '云端解析可用' : '云端解析暂不可用';
 }
 
 function updateScanAvailability() {
@@ -232,7 +236,7 @@ async function streamExplain(section, text, part, total, handlers = {}) {
     if (error?.code === 'sse_incomplete') error.code = 'sse_incomplete';
     throw error;
   }
-  if (!out.trim()) throw new Error('AI 未返回有效内容，请重试。');
+  if (!out.trim()) throw new Error('云端未返回有效内容，请重试。');
   return { text: out, state: complete ? state : 'partial' };
 }
 
@@ -441,7 +445,7 @@ function buildDictation(list) {
     L.push(`${String(i + 1).padStart(2, ' ')}. ${v.w}   ${v.pos}   ${v.m}   [${v.lv === 'CET6' ? '六级' : '四级'}]`);
   });
   L.push('');
-  L.push('—— 由四六级阅读错因实验室 · 阅读工具生成 ——');
+  L.push('—— 由四六级阅读工具生成 ——');
   return L.join('\r\n');
 }
 
@@ -566,7 +570,7 @@ $('toolResetBtn').addEventListener('click', resetResults);
 
 /* ---------------- init ---------------- */
 setLevel(level);
-const draft = localStorage.getItem('cet.tool.draft');
+const draft = loadPreference('cet.tool.draft');
 if (draft) input.value = draft;
 updateCount();
 updateModeBadges();

@@ -54,7 +54,7 @@ function failureFrames() {
   ];
 }
 
-export function createFakeCloud({ delayMs = 12 } = {}) {
+export function createFakeCloud({ delayMs = 12, reply = replyFor } = {}) {
   let counter = 0;
   let lastPrompt = '';
   let lastContent = [];
@@ -105,7 +105,7 @@ export function createFakeCloud({ delayMs = 12 } = {}) {
               failedOnce.add(prompt);
               frames = failureFrames();
             } else {
-              frames = framesFor(replyFor(prompt));
+              frames = framesFor(reply(prompt));
             }
           }
           if (cancelled || idx >= frames.length) { try { controller.close(); } catch { /* closed */ } return; }

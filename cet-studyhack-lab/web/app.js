@@ -8,6 +8,10 @@ import './reading.js';
 import './estimator.js';
 import { initCommandCenter } from './command.js';
 import './instruments.js';
+import { initStations } from './stations.js';
+import { initListeningStation } from './listening-station.js';
 
 initShell();
 initCommandCenter();
+initStations();
+initListeningStation();

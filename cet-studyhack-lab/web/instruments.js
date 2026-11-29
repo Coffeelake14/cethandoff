@@ -1,6 +1,6 @@
 // 科技皮肤的 CSS 3D 仪器：错因实验室 / 阅读工具 / 参考估分共用一套结构。
 // 只读取各模块已经渲染出的真实状态（__labState、工具状态节点、估分结果节点），
-// 不改动任何业务逻辑；简约皮肤下由 CSS 整体隐藏这些视觉件。
+// 不改动任何业务逻辑。
 import { __labState } from './lab.js';
 
 const $ = id => document.getElementById(id);

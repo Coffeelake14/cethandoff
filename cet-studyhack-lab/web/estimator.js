@@ -375,8 +375,8 @@ function renderEstimate() {
   }
 
   const requested = ['writing', 'translation'].filter(mod => gradeRequested[mod]);
-  const usedAI = requested.filter(mod => moduleSources[mod] === 'AI 语言反馈（参考）');
-  $('resultTag').textContent = requested.length && usedAI.length === requested.length ? 'AI 语言反馈（参考）' : '按自评估算';
+  const usedAI = requested.filter(mod => moduleSources[mod] === '语言反馈（参考）');
+  $('resultTag').textContent = requested.length && usedAI.length === requested.length ? '语言反馈（参考）' : '按自评估算';
   $('resultMeta').textContent = `${e.level === 'CET6' ? '六级' : '四级'} · 总分约 ${e.total} · 参考区间 ${e.range[0]}–${e.range[1]}${requested.length && usedAI.length < requested.length ? ' · 写译部分按自评估算' : ''}`;
   $('overviewCard').classList.add('show');
   $('modulesCard').classList.add('show');
@@ -394,7 +394,7 @@ const ERROR_LABEL = {
 };
 const esc = text => String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-function gradeDetailHtml(c) {
+export function gradeDetailHtml(c) {
   const errors = Array.isArray(c.errors) ? c.errors : [];
   const suggestions = Array.isArray(c.suggestions) ? c.suggestions : [];
   if (!errors.length && !suggestions.length) return '';
@@ -432,7 +432,7 @@ function renderAiComments() {
     retry.type = 'button';
     retry.className = 'btn btn-sm';
     retry.dataset.retryGrade = 'true';
-    retry.textContent = '重试 AI 反馈';
+    retry.textContent = '重试语言反馈';
     notice.append(text, retry);
     body.appendChild(notice);
   }
@@ -442,7 +442,7 @@ function renderAiComments() {
       any = true;
       const unavailable = document.createElement('div');
       unavailable.className = 'ai-comment ai-unavailable';
-      unavailable.innerHTML = `<div class="ac-head"><span class="ac-name">${MODULE_NAME[mod]}</span><span class="ac-score">按自评估算</span></div><p class="ac-text">AI 语言反馈暂不可用，请重试。</p>`;
+      unavailable.innerHTML = `<div class="ac-head"><span class="ac-name">${MODULE_NAME[mod]}</span><span class="ac-score">按自评估算</span></div><p class="ac-text">语言反馈暂不可用，请重试。</p>`;
       body.appendChild(unavailable);
       continue;
     }
@@ -462,7 +462,7 @@ function renderAiComments() {
       </div>
       <div class="ac-check ${checked ? 'ok' : 'warn'}">${checkText}</div>
       <p class="ac-text"></p>
-      <p class="ac-source">模块来源：AI 语言反馈（参考）</p>
+      <p class="ac-source">模块来源：语言反馈（参考）</p>
       ${c.materialMissing ? `<p class="ac-missing">补填${materialName}后可判断${mod === 'writing' ? '切题与论点覆盖' : '信息覆盖与漏译'}；当前仅给语言层面反馈。</p>` : ''}
       ${gradeDetailHtml(c)}`;
     el.querySelector('.ac-text').textContent = c.comment || '';
@@ -484,14 +484,17 @@ function renderAiComments() {
 }
 
 /* ---------------- AI grade ---------------- */
-async function runGrade({ writing, writingPrompt, translation, translationSource }, signal) {
+export async function requestGrade({ writing, writingPrompt, translation, translationSource }, signal, {
+  level = state.level,
+  onStatus,
+} = {}) {
   await requireFeature('grade');
   let result = null;
-  let state = 'done';
+  let completion = 'done';
   const res = await fetch(`${API}?action=grade`, {
     method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ level: state.level, writing, writingPrompt, translation, translationSource }),
+    body: JSON.stringify({ level, writing, writingPrompt, translation, translationSource }),
     signal,
   });
   if (!res.ok) {
@@ -504,12 +507,12 @@ async function runGrade({ writing, writingPrompt, translation, translationSource
   }
   await consumeSSE(res, frame => {
     let env; try { env = JSON.parse(frame.data); } catch { return false; }
-    if (env.type === 'status') { $('progressLabel').textContent = env.message; return false; }
+    if (env.type === 'status') { onStatus?.(env.message); return false; }
     if (env.type === 'result') {
       result = { writing: env.writing, translation: env.translation, usage: env.usage, meta: env.meta };
       return false;
     }
-    if (env.type === 'done') { state = env.state === 'partial' ? 'partial' : 'done'; return true; }
+    if (env.type === 'done') { completion = env.state === 'partial' ? 'partial' : 'done'; return true; }
     if (env.type === 'error') {
       const error = new Error(aiErrorMessage({ code: env.code }, env.message));
       error.code = env.code || '';
@@ -517,7 +520,7 @@ async function runGrade({ writing, writingPrompt, translation, translationSource
     }
     return false;
   }, { signal });
-  return result ? { ...result, state } : null;
+  return result ? { ...result, state: completion } : null;
 }
 
 /* ---------------- main estimate flow ---------------- */
@@ -531,7 +534,7 @@ async function startEstimate() {
   const wPrompt = wAI ? $('writingPrompt').value.trim() : '';
   const tSource = tAI ? $('translationSource').value.trim() : '';
   if ((wAI && wText.length > 0 && wText.length < 10) || (tAI && tText.length > 0 && tText.length < 10)) {
-    toast('AI 反馈文本太短，请粘贴完整文本或切换为自评档位', 'err');
+    toast('语言反馈文本太短，请粘贴完整文本或切换为自评档位', 'err');
     return;
   }
   const needAI = (wAI && wText.length >= 10) || (tAI && tText.length >= 10);
@@ -555,35 +558,39 @@ async function startEstimate() {
   $('stopRecBtn').hidden = true;
   resetResultUI();
   $('estimateBtn').disabled = true;
-  $('estimateLabel').textContent = needAI ? 'AI 反馈中…' : '估分中…';
+  $('estimateLabel').textContent = needAI ? '语言反馈中…' : '估分中…';
   $('recommendBtn').disabled = true;
 
   if (needAI) {
-    showProgress('正在准备 AI 引擎…');
+    showProgress('正在准备语言反馈…');
     startTimer();
     gradeAbort = new AbortController();
     try {
-      const result = await runGrade({ writing: wText, writingPrompt: wPrompt, translation: tText, translationSource: tSource }, gradeAbort.signal);
+      const result = await requestGrade(
+        { writing: wText, writingPrompt: wPrompt, translation: tText, translationSource: tSource },
+        gradeAbort.signal,
+        { onStatus: message => { $('progressLabel').textContent = message; } },
+      );
       if (!result) throw new Error('暂不可用，请重试。');
       aiComments = { writing: result.writing || null, translation: result.translation || null };
       aiMeta = { usage: result.usage, meta: result.meta };
       const missing = [];
       for (const mod of ['writing', 'translation']) {
         if (!gradeRequested[mod]) continue;
-        if (Number.isFinite(aiComments[mod]?.score)) moduleSources[mod] = 'AI 语言反馈（参考）';
+        if (Number.isFinite(aiComments[mod]?.score)) moduleSources[mod] = '语言反馈（参考）';
         else missing.push(MODULE_NAME[mod]);
       }
       gradeState = result.state === 'partial' || missing.length ? 'partial' : 'done';
       gradeMessage = gradeState === 'partial'
-        ? `AI 语言反馈未完整生成；${missing.length ? `${missing.join('、')}按自评估算，` : ''}已保留可用反馈，可重试。`
+        ? `语言反馈未完整生成；${missing.length ? `${missing.join('、')}按自评估算，` : ''}已保留可用反馈，可重试。`
         : '';
     } catch (err) {
       if (gradeAbort?.signal.aborted) {
         gradeState = 'cancelled';
-        gradeMessage = '已取消 AI 语言反馈；本次按自评估算，可重试。';
+        gradeMessage = '已取消语言反馈；本次按自评估算，可重试。';
       } else {
         gradeState = 'unavailable';
-        gradeMessage = 'AI 语言反馈暂不可用；本次按自评估算，可重试。';
+        gradeMessage = '语言反馈暂不可用；本次按自评估算，可重试。';
       }
       toast(`${aiErrorMessage(err)}本次按自评估算。`, 'err');
     } finally {
@@ -595,10 +602,10 @@ async function startEstimate() {
     level: state.level,
     listening: { ...state.listening },
     reading: { ...state.reading },
-    writing: moduleSources.writing === 'AI 语言反馈（参考）'
+    writing: moduleSources.writing === '语言反馈（参考）'
       ? { mode: 'ai', score: aiComments.writing.score }
       : { mode: 'band', band: state.writing.band },
-    translation: moduleSources.translation === 'AI 语言反馈（参考）'
+    translation: moduleSources.translation === '语言反馈（参考）'
       ? { mode: 'ai', score: aiComments.translation.score }
       : { mode: 'band', band: state.translation.band },
   };

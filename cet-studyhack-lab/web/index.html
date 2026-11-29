@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>CET 作战中心 · StudyHack</title>
-  <meta name="description" content="默认进入 CET 作战中心：用本机练习记录查看阅读错因图谱、学习表现与练习日志，并可直接进入对应训练。错因实验室与参考估分收在简约模式中，随时可返回；预置练习为原创题并已核对原文，当前作答只保存在本浏览器。" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="description" content="CET 作战中心：用本机练习记录查看阅读错因图谱、五轴战绩与练习日志，并可分题型练习、查看诊断或参考估分。预置练习为原创题并已核对原文，作答只保存在本浏览器。" />
+  <meta name="theme-color" content="#14171a" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M6 7h5a2 2 0 0 1 2 2v8a1.5 1.5 0 0 0-1.5-1.5H6zM18 7h-5a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H18z' fill='none' stroke='white' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,8 +13,9 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="lab.css" />
   <link rel="stylesheet" href="command.css" />
+  <link rel="stylesheet" href="stations.css" />
 </head>
-<body data-view="command" data-mode="command" data-skin="simple">
+<body data-view="command">
   <!-- icon sprite: reading lab uses #i-*, estimator uses #e-i-* -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c0-1.5-1.5-2.5-3.5-2.5S5 5 5 6.5v11c0-1 1.5-1.5 3.5-1.5s3.5 1 3.5 2.5"/><path d="M12 7c0-1.5 1.5-2.5 3.5-2.5S19 5 19 6.5v11c0-1-1.5-1.5-3.5-1.5s-3.5 1-3.5 2.5"/><path d="M12 7v11.5"/></symbol>
@@ -57,10 +58,26 @@
 
   <header class="header">
     <div class="brand">
-      <span class="logo"><svg><use href="#i-book"/></svg></span>
       <div class="titles">
-        <h1>四六级 <span class="thin">StudyHack</span></h1>
+        <h1>四六级备考作战中心</h1>
         <p class="sub" id="brandSub">CET 作战中心 · 本机学习数据</p>
+      </div>
+    </div>
+    <div class="station-switcher" id="stationSwitcher">
+      <button class="station-switcher-trigger" id="stationSwitcherBtn" type="button" aria-expanded="false" aria-controls="stationSwitcherPop">
+        <span class="switcher-dot" aria-hidden="true"></span>
+        <span id="stationSwitcherLabel">选择：CET-4/CET-6</span>
+        <svg aria-hidden="true"><use href="#i-chev"/></svg>
+      </button>
+      <div class="station-switcher-pop" id="stationSwitcherPop" hidden>
+        <p class="switcher-head">选择备考级别</p>
+        <div class="switcher-group">
+          <span>备考级别</span>
+          <div class="station-levels" id="stationLevels">
+            <button type="button" data-exam-level="CET4" aria-pressed="true" disabled>CET-4</button>
+            <button type="button" data-exam-level="CET6" aria-pressed="false" disabled>CET-6</button>
+          </div>
+        </div>
       </div>
     </div>
     <div class="spacer"></div>
@@ -68,223 +85,103 @@
       <span class="status-pill" id="statusPill" data-state="checking" role="status">
         <span class="dot"></span><span class="txt" id="statusText">检测服务…</span>
       </span>
-      <div class="skin-switch" id="skinSwitch" role="group" aria-label="学习页外观">
-        <button type="button" data-skin="simple" aria-pressed="true">简约</button>
-        <button type="button" data-skin="tech" aria-pressed="false">科技</button>
-      </div>
-      <button class="command-return" id="commandReturn" type="button"><svg><use href="#i-arrow"/></svg><span>简约模式</span></button>
     </div>
   </header>
 
   <main class="wrap">
-    <nav class="tabnav" role="tablist" aria-label="简约模式功能切换">
-      <button class="tab" id="tab-reading" role="tab" type="button" aria-selected="false" aria-controls="view-reading" tabindex="-1">
-        <svg><use href="#i-target"/></svg><span>错因实验室</span>
+    <noscript><p class="station-startup">请在浏览器中启用 JavaScript，再刷新页面。</p></noscript>
+    <nav id="studyTabs" class="tabnav station-tabs" role="tablist" aria-label="学习功能切换">
+      <button class="tab" id="tab-command" role="tab" type="button" aria-selected="true" aria-controls="view-command">
+        <svg><use href="#e-i-target"/></svg><span>阅读作战中心</span>
+      </button>
+      <button class="tab" id="tab-writing" role="tab" type="button" aria-selected="false" aria-controls="view-writing" tabindex="-1">
+        <svg><use href="#e-i-write"/></svg><span>写作作战中心</span>
+      </button>
+      <button class="tab" id="tab-listening" role="tab" type="button" aria-selected="false" aria-controls="view-listening" tabindex="-1">
+        <svg><use href="#e-i-listen"/></svg><span>听力作战中心</span>
       </button>
       <button class="tab" id="tab-estimator" role="tab" type="button" aria-selected="false" aria-controls="view-estimator" tabindex="-1">
         <svg><use href="#e-i-chart"/></svg><span>参考估分</span>
       </button>
-      <button class="tab" id="tab-command" role="tab" type="button" aria-selected="true" aria-controls="view-command">
-        <svg><use href="#e-i-target"/></svg><span>返回作战中心</span>
-      </button>
+      <button class="tab" id="tab-reading" role="tab" type="button" aria-controls="view-reading" tabindex="-1" hidden>阅读工具</button>
+      <button class="tab" id="tab-drill" role="tab" type="button" aria-controls="view-drill" tabindex="-1" hidden>阅读训练</button>
     </nav>
-
-    <!-- ==================== 阅读错因实验室 ==================== -->
-    <section class="view view-reading" id="view-reading" role="tabpanel" aria-labelledby="tab-reading">
-      <div class="lab-subnav" role="tablist" aria-label="阅读模式">
-        <button class="subtab" id="subtab-lab" role="tab" type="button" aria-selected="true" aria-controls="labPanel">错因实验室</button>
-        <button class="subtab" id="subtab-tool" role="tab" type="button" aria-selected="false" aria-controls="toolPanel">阅读工具</button>
+    <nav id="readingSubnav" class="center-subnav" aria-label="阅读作战中心功能" hidden>
+      <button type="button" data-reading-drill="careful" aria-pressed="true">仔细阅读</button>
+      <button type="button" data-reading-drill="banked" aria-pressed="false">选词填空</button>
+      <button type="button" data-reading-drill="matching" aria-pressed="false">长篇阅读匹配</button>
+      <span class="center-subnav-sep" aria-hidden="true"></span>
+      <button type="button" data-reading-tool aria-pressed="false"><svg><use href="#i-book"/></svg>阅读工具</button>
+    </nav>
+    <section id="view-writing" class="view" role="tabpanel" aria-labelledby="tab-writing"></section>
+    <section id="view-listening" class="view" role="tabpanel" aria-labelledby="tab-listening">
+      <div class="command-shell station-command"><div class="command-console">
+      <div class="command-toolbar station-command-toolbar">
+        <div class="command-context"><h2 class="command-context-title"><span class="live-dot"></span><span id="listeningLevel"></span> · 听力作战中心</h2>
+          <p>选择套题 · 听音作答 · 核对解析</p></div>
+        <div class="station-paper-select"><label for="listeningPreset">听力套题</label><select id="listeningPreset" aria-label="选择听力套题"></select></div>
       </div>
-
-      <div class="lab-panel" id="labPanel" role="tabpanel" aria-labelledby="subtab-lab">
-        <section class="card lab-hero">
-          <div class="lh-copy">
-            <span class="eyebrow"><svg width="15" height="15"><use href="#i-spark"/></svg> StudyHack · 四六级阅读错因实验室</span>
-            <h2>不只看完解析，而是验证你真的学会了</h2>
-            <p>选一篇材料 → 选答案 → 点原文句子作为依据 → 选信心程度 → 先看<b>不泄露答案</b>的短提示 → 重答后看正确项、你的证据、正确证据和错因 → 再做一道陌生材料的同类题。</p>
-            <div class="lh-actions">
-              <button class="btn btn-primary btn-lg" id="labStartBtn" type="button"><svg><use href="#i-spark"/></svg>开始练习</button>
-              <button class="btn btn-lg-ghost" id="labCustomBtn" type="button"><svg><use href="#i-file"/></svg>使用自带材料</button>
-            </div>
-            <p class="lh-note">预置练习为原创题并已核对原文，免登录即可走完整流程；自带题在 AI 可用时提供诊断。当前作答只保存在本浏览器，不涉及账号。</p>
-          </div>
-          <div class="lh-facts">
-            <div><b id="labItemCount"></b><span id="labItemBreakdown"></span></div>
-            <div><b>证据卡</b><span>some / all 并排标记</span></div>
-            <div><b>同类题</b><span>用新题验证迁移</span></div>
-          </div>
-        </section>
-
-        <div class="lab-grid">
-          <aside class="card lab-side">
-            <div class="card-head">
-              <span class="chip t"><svg><use href="#i-book"/></svg></span>
-              <div><h2>选择材料</h2><p class="hint">预置练习 · 原创题 · 原文核对</p></div>
-            </div>
+      <div class="station-overview">
+        <section><span>当前套题</span><strong id="listeningFilename"></strong><small>配套录音与试卷</small></section>
+        <section><span>作答进度</span><strong id="listeningProgress"></strong><small>自动保存答题卡</small></section>
+        <section><span>训练状态</span><strong id="listeningStageLabel">准备听音</strong><small>交卷后查看解析</small></section>
+      </div>
+      <div id="listeningDashboard"></div>
+      <div hidden><input aria-label="选择本地录音" id="listeningAudioFile" type="file" accept=".mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,audio/*" /></div>
+      <div class="lab-grid station-training">
+        <aside class="card lab-side">
+          <div class="card-head"><span class="chip t"><svg><use href="#i-book"/></svg></span><div><h2>最近成绩</h2><p class="hint">当前级别 · 本机交卷记录</p></div></div>
+          <div class="card-body" id="listeningHistory"></div>
+        </aside>
+        <div class="lab-main lab-stage">
+          <div id="listeningSteps"></div>
+          <section class="card stage-card">
+            <div class="card-head"><span class="chip t"><svg><use href="#e-i-listen"/></svg></span><div><h2>听力材料</h2><p class="hint">已配套录音与试卷</p></div></div>
             <div class="card-body">
-              <div class="preset-list" id="labPresetList"></div>
-              <div class="side-divider"><span>或</span></div>
-              <button type="button" class="btn btn-block" id="labSideCustomBtn"><svg><use href="#i-file"/></svg>使用自带材料</button>
-              <div class="mode-badge" id="labModeBadge" data-mode="preset">预置练习 · 原创题 · 原文核对</div>
-            </div>
-          </aside>
-
-          <main class="lab-main" aria-live="polite">
-            <div class="instr-mount" id="instrLab" aria-hidden="true"></div>
-            <div class="card empty" id="labEmpty">
-              <svg class="art" viewBox="0 0 200 200" fill="none" aria-hidden="true">
-                <circle cx="100" cy="100" r="86" fill="#e7effe"/>
-                <circle cx="100" cy="100" r="86" stroke="#dbe4f2" stroke-width="2"/>
-                <rect x="54" y="50" width="92" height="104" rx="10" fill="#fff" stroke="#dbe4f2" stroke-width="2"/>
-                <path d="M70 72h60M70 88h60M70 104h40" stroke="#bcd0f5" stroke-width="5" stroke-linecap="round"/>
-                <path d="M70 122h26" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
-                <circle cx="140" cy="136" r="27" fill="#2563eb"/>
-                <path d="M131 136l6 6 12-13" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <h3>先做一道，再验证你学会了什么</h3>
-              <p>选择一篇预置练习或粘贴自带材料，完成「选答案 + 点依据 + 选信心」，再看短提示与错因证据卡。</p>
-              <div class="chips"><span>证据定位</span><span>some / all 对照</span><span>错因诊断</span><span>同类新题</span></div>
-              <button type="button" class="btn btn-primary" id="labEmptyStart"><svg><use href="#i-spark"/></svg>开始练习</button>
-            </div>
-            <div id="labStage" class="lab-stage" hidden></div>
-          </main>
-        </div>
-      </div>
-
-      <!-- ==================== 阅读工具（按需加载） ==================== -->
-      <div class="tool-panel" id="toolPanel" role="tabpanel" aria-labelledby="subtab-tool" hidden>
-        <div class="workspace">
-          <section class="input-panel" aria-label="阅读工具输入区">
-            <details class="card guide" open>
-              <summary>
-                <span class="ico"><svg width="18" height="18"><use href="#i-info"/></svg></span>
-                阅读工具说明
-                <span class="chev"><svg width="18" height="18"><use href="#i-chev"/></svg></span>
-              </summary>
-              <ol>
-                <li>选择级别并粘贴<b>阅读原文</b>（也可拍照导入），只想看翻译或生词也可以。</li>
-                <li>点 <b>全文翻译 / 重点生词 / 长难句</b> 按需加载，每次只请求一个短结果。</li>
-                <li>长材料会自动分段翻译；某段失败时可<b>只重试失败段</b>，已加载结果保留。</li>
-                <li>生词可一键导出默写清单。</li>
-              </ol>
-              <div class="tip"><svg width="16" height="16"><use href="#i-spark"/></svg><span>想验证自己是否真的读懂？切到「错因实验室」，用证据卡诊断错因。</span></div>
-            </details>
-
-            <div class="instr-mount" id="instrTool" aria-hidden="true"></div>
-
-            <div class="card composer">
-              <div class="field-label"><span>考试级别</span></div>
-              <div class="seg" id="toolLevelSeg" data-level="CET4" role="group" aria-label="考试级别">
-                <span class="thumb" aria-hidden="true"></span>
-                <button type="button" data-level="CET4" aria-pressed="true">四级 CET-4</button>
-                <button type="button" data-level="CET6" aria-pressed="false">六级 CET-6</button>
+              <div class="station-actions station-listening-player">
+                <audio id="listeningAudio" controls preload="metadata" aria-label="听力录音" hidden></audio>
+                <a id="listeningPaper" class="btn btn-sm" target="_blank" rel="noopener noreferrer" hidden>打开配套试卷</a>
               </div>
-              <div class="field-label">
-                <span>原文</span>
-                <span class="count" id="toolCharCount">0 / 6000</span>
-              </div>
-              <div class="scan-inline" id="toolScanBox">
-                <div class="scan-entry">
-                  <div class="scan-inline-row">
-                    <button type="button" class="btn btn-sm" id="toolScanBtn"><svg><use href="#i-camera"/></svg>拍照导入原文</button>
-                    <button type="button" class="btn btn-sm btn-ghost" id="toolScanRotate" hidden>旋转 90°</button>
-                    <button type="button" class="btn btn-sm btn-ghost" id="toolScanRetry" hidden>重试识别</button>
-                    <button type="button" class="btn btn-sm btn-ghost" id="toolScanClear" hidden>移除照片</button>
-                    <span class="scan-inline-hint">拍照、相册、拖拽或 Ctrl+V 粘贴</span>
-                  </div>
-                  <input type="file" id="toolScanFile" accept="image/jpeg,image/png,image/webp" hidden />
-                  <div class="tool-status scan-status" id="toolScanStatus" role="status" aria-live="polite" hidden></div>
-                  <div class="scan-preview compact" id="toolScanPreview" hidden>
-                    <img id="toolScanImg" alt="待识别的阅读原文照片预览" />
-                    <span>照片会发送到 Qoder Cloud Agents 识别。请先遮住姓名和学号。</span>
-                  </div>
-                </div>
-                <div class="scan-unavailable" id="toolScanUnavailable" role="status" hidden>
-                  <span>拍照识别暂不可用，可手动输入。</span>
-                  <button type="button" class="btn btn-sm btn-ghost" id="toolScanCapabilityRetry" hidden>重试</button>
-                </div>
-              </div>
-              <textarea id="toolInput" spellcheck="false" aria-label="阅读原文输入框" placeholder="在此粘贴四六级阅读原文。"></textarea>
-              <div class="mini-actions">
-                <button type="button" class="btn btn-sm" id="toolSampleBtn"><svg><use href="#i-file"/></svg>载入原创文章</button>
-                <button type="button" class="btn btn-sm btn-ghost" id="toolClearBtn"><svg><use href="#i-trash"/></svg>清空</button>
-              </div>
-              <div class="tool-actions">
-                <button type="button" class="btn" id="toolTransBtn"><svg><use href="#i-translate"/></svg>全文翻译</button>
-                <button type="button" class="btn" id="toolVocabBtn"><svg><use href="#i-vocab"/></svg>重点生词</button>
-                <button type="button" class="btn" id="toolGrammarBtn"><svg><use href="#i-branch"/></svg>长难句</button>
-              </div>
-              <p class="submit-note">按需加载 · 长材料自动分段 · 失败可单独重试</p>
-              <div class="mode-badge" id="toolModeBadge" data-mode="down">AI 解析暂不可用</div>
+              <details class="station-listening-setup" id="listeningSetup" hidden>
+                <summary>选择试卷、参考答案和原文</summary>
+                <p class="hint">试卷用 PDF，答案和原文可直接选 UTF-8 TXT 文件，也可粘贴。重新选择练过的录音，可恢复最近 10 套答题卡。</p>
+                <label for="listeningPaperFile">配套试卷（可选）</label>
+                <input id="listeningPaperFile" type="file" accept=".pdf,application/pdf" />
+                <label for="listeningKeyFile">参考答案 TXT（可选）</label>
+                <input id="listeningKeyFile" type="file" accept=".txt,text/plain" />
+                <label for="listeningKey">参考答案（按题号输入 25 个 A–D）</label>
+                <input id="listeningKey" type="text" maxlength="100" autocomplete="off" spellcheck="false" />
+                <label for="listeningTranscriptFile">听力原文 TXT（可选）</label>
+                <input id="listeningTranscriptFile" type="file" accept=".txt,text/plain" />
+                <label for="listeningTranscript">听力原文（可选，交卷后显示）</label>
+                <textarea id="listeningTranscript" class="station-editor" rows="4" maxlength="40000" spellcheck="false"></textarea>
+                <button type="button" class="btn btn-sm" id="listeningDoneSetup">收起材料</button>
+              </details>
+              <p class="hint" id="listeningStatus" role="status"></p>
             </div>
           </section>
-
-          <section class="results" aria-label="阅读工具结果">
-            <div class="card result-bar show" id="toolBar">
-              <div class="meta"><span class="tag" id="toolTag">按需加载</span><span id="toolMeta"></span></div>
-              <button type="button" class="btn btn-ok" id="toolExportBtn" disabled><svg><use href="#i-download"/></svg>导出默写清单</button>
-              <button type="button" class="btn" id="toolCopyBtn"><svg><use href="#i-copy"/></svg>复制结果</button>
-              <button type="button" class="btn btn-ghost" id="toolResetBtn"><svg><use href="#i-refresh"/></svg>清空结果</button>
-            </div>
-
-            <article class="card section tool-section" id="tool-sec-translation">
-              <div class="card-head">
-                <span class="chip t"><svg><use href="#i-translate"/></svg></span>
-                <div><h2>全文翻译</h2><p class="hint">分段加载 · 已加载部分会保留</p></div>
-                <span class="grow"></span>
-                <button type="button" class="btn btn-sm btn-ghost" id="tool-retry-translation" hidden><svg><use href="#i-refresh"/></svg>重试失败段</button>
+          <section class="card stage-card">
+            <div class="card-head"><span class="chip t"><svg><use href="#i-target"/></svg></span><div><h2>答题卡</h2><p class="hint">答题时自动保存进度</p></div></div>
+            <form id="listeningForm" class="card-body">
+              <div class="station-listening-grid" id="listeningChoices"></div>
+              <div class="stage-actions">
+                <button type="submit" class="btn btn-primary">交卷并核对</button>
+                <button type="button" class="btn" id="listeningClear">清空作答</button>
               </div>
-              <div class="card-body">
-                <div class="tool-status" id="tool-status-translation"></div>
-                <div class="md" id="tool-body-translation"></div>
-              </div>
-            </article>
-
-            <article class="card section tool-section" id="tool-sec-vocab">
-              <div class="card-head">
-                <span class="chip v"><svg><use href="#i-vocab"/></svg></span>
-                <div><h2>重点生词</h2><p class="hint">音标 + 释义 · 考纲词优先</p></div>
-                <span class="grow"></span>
-                <button type="button" class="btn btn-sm btn-ghost" id="tool-retry-vocab" hidden><svg><use href="#i-refresh"/></svg>重试</button>
-              </div>
-              <div class="card-body">
-                <div class="tool-status" id="tool-status-vocab"></div>
-                <div class="md" id="tool-body-vocab"></div>
-              </div>
-            </article>
-
-            <article class="card section tool-section" id="tool-sec-grammar">
-              <div class="card-head">
-                <span class="chip s"><svg><use href="#i-branch"/></svg></span>
-                <div><h2>长难句拆解</h2><p class="hint">主干 · 从句 · 难点</p></div>
-                <span class="grow"></span>
-                <button type="button" class="btn btn-sm btn-ghost" id="tool-retry-grammar" hidden><svg><use href="#i-refresh"/></svg>重试</button>
-              </div>
-              <div class="card-body">
-                <div class="tool-status" id="tool-status-grammar"></div>
-                <div class="md" id="tool-body-grammar"></div>
-              </div>
-            </article>
+            </form>
           </section>
+          <section id="listeningReview" class="card stage-card" tabindex="-1" hidden></section>
         </div>
-      </div>
-
-      <footer class="foot">
-        <div class="line">
-          <svg width="15" height="15"><use href="#i-book"/></svg>
-          <span>四六级阅读错因实验室 · 预置练习为原创题并已核对原文；自带题在 AI 可用时提供诊断</span>
-        </div>
-        <p style="margin:6px 0 0">阅读草稿保存在本浏览器。使用 AI 时，所提交的文字或照片会发送到 Qoder Cloud Agents。</p>
-      </footer>
+      </div></div></div>
     </section>
 
     <!-- ==================== CET 作战中心 ==================== -->
-    <section class="view view-command active" id="view-command" role="tabpanel" aria-labelledby="tab-command">
+    <section class="view view-command" id="view-command" role="tabpanel" aria-labelledby="tab-command">
       <div class="command-shell">
         <div class="command-console">
           <div class="command-toolbar">
             <div class="command-context">
-              <span class="command-context-title"><span class="live-dot"></span>本机学习数据</span>
+              <h2 class="command-context-title" id="commandStationTitle">仔细阅读作战中心</h2>
               <p id="commandContextNote">阅读练习记录、错因分布与训练入口。</p>
             </div>
             <div class="command-action">
@@ -302,7 +199,7 @@
                 <summary>本机统计 · 可收起</summary>
                 <div id="commandStorageWarning"></div>
                 <div class="metric-list" id="commandMetrics"></div>
-                <p class="command-footnote">仅统计真实公开诊断；AI 判断保留来源，不替代原文核对。</p>
+                <p class="command-footnote">仅统计真实公开诊断；云端判断会标注来源，不替代原文核对。</p>
               </details>
             </section>
 
@@ -362,6 +259,192 @@
       </div>
     </section>
 
+    <section class="view view-reading" id="view-drill" role="tabpanel" aria-labelledby="tab-drill">
+      <div class="lab-panel" id="labPanel">
+        <section class="card lab-hero">
+          <div class="lh-copy">
+            <span class="eyebrow" id="labStationLevel"></span>
+            <h2 id="labStationTitle">仔细阅读作战训练</h2>
+            <p id="labStationGuide"></p>
+            <div class="lh-actions">
+              <button class="btn btn-primary btn-lg" id="labStartBtn" type="button">开始练习</button>
+              <button class="btn btn-lg-ghost" type="button" id="labBackBtn">返回作战中心</button>
+              <button class="btn btn-lg-ghost" id="labCustomBtn" type="button"><svg><use href="#i-file"/></svg>使用自带材料</button>
+            </div>
+            <p class="lh-note" id="labStationNote"></p>
+          </div>
+          <div class="lh-facts">
+            <div><b id="labItemCount"></b><span id="labItemBreakdown"></span></div>
+            <div><b>证据卡</b><span>比对所选依据与正确证据</span></div>
+            <div><b>同类题</b><span>用新题验证迁移</span></div>
+          </div>
+        </section>
+
+        <div class="lab-grid">
+          <aside class="card lab-side">
+            <div class="card-head">
+              <span class="chip t"><svg><use href="#i-book"/></svg></span>
+              <div><h2 id="labPickTitle">选择材料</h2><p class="hint" id="labPickProgress"></p></div>
+            </div>
+            <div class="card-body">
+              <div class="preset-list" id="labPresetList"></div>
+              <div class="side-divider" id="labCustomDivider"><span>或</span></div>
+              <button type="button" class="btn btn-block" id="labSideCustomBtn"><svg><use href="#i-file"/></svg>使用自带材料</button>
+              <div class="mode-badge" id="labModeBadge" data-mode="preset">预置练习 · 原创题 · 原文核对</div>
+            </div>
+          </aside>
+
+          <div class="lab-main">
+            <div class="instr-mount" id="instrLab" aria-hidden="true"></div>
+            <div class="card empty" id="labEmpty">
+              <svg class="art" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+                <circle cx="100" cy="100" r="86" fill="#1d2126"/>
+                <circle cx="100" cy="100" r="86" stroke="#39414a" stroke-width="2"/>
+                <rect x="54" y="50" width="92" height="104" rx="10" fill="#14171a" stroke="#39414a" stroke-width="2"/>
+                <path d="M70 72h60M70 88h60M70 104h40" stroke="#5f7d72" stroke-width="5" stroke-linecap="round"/>
+                <path d="M70 122h26" stroke="#c98a4b" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="140" cy="136" r="27" fill="#6fe3c0"/>
+                <path d="M131 136l6 6 12-13" stroke="#14171a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <h3>先做一道，再验证你学会了什么</h3>
+              <p>选择一篇预置练习或粘贴自带材料，完成「选答案 + 点依据 + 选信心」，再看短提示与错因证据卡。</p>
+              <div class="chips"><span>证据定位</span><span>some / all 对照</span><span>错因诊断</span><span>同类新题</span></div>
+              <button type="button" class="btn btn-primary" id="labEmptyStart">开始练习</button>
+            </div>
+            <div id="labStage" class="lab-stage" hidden></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+      <!-- ==================== 阅读工具（按需加载） ==================== -->
+      <section class="view view-reading" id="view-reading" role="tabpanel" aria-labelledby="tab-reading">
+      <div class="tool-panel" id="toolPanel">
+        <div class="workspace">
+          <section class="input-panel" aria-label="阅读工具输入区">
+            <details class="card guide" open>
+              <summary>
+                <span class="ico"><svg width="18" height="18"><use href="#i-info"/></svg></span>
+                阅读工具说明
+                <span class="chev"><svg width="18" height="18"><use href="#i-chev"/></svg></span>
+              </summary>
+              <ol>
+                <li>选择级别并粘贴<b>阅读原文</b>（也可拍照导入），只想看翻译或生词也可以。</li>
+                <li>点 <b>全文翻译 / 重点生词 / 长难句</b> 按需加载，每次只请求一个短结果。</li>
+                <li>长材料会自动分段翻译；某段失败时可<b>只重试失败段</b>，已加载结果保留。</li>
+                <li>生词可一键导出默写清单。</li>
+              </ol>
+              <div class="tip"><svg width="16" height="16"><use href="#i-target"/></svg><button type="button" class="btn btn-sm" id="toolTrainCustom">用自带题做证据训练</button></div>
+            </details>
+
+            <div class="instr-mount" id="instrTool" aria-hidden="true"></div>
+
+            <div class="card composer">
+              <div class="field-label"><span>考试级别</span></div>
+              <div class="seg" id="toolLevelSeg" data-level="CET4" role="group" aria-label="考试级别">
+                <span class="thumb" aria-hidden="true"></span>
+                <button type="button" data-level="CET4" aria-pressed="true">四级 CET-4</button>
+                <button type="button" data-level="CET6" aria-pressed="false">六级 CET-6</button>
+              </div>
+              <div class="field-label">
+                <span>原文</span>
+                <span class="count" id="toolCharCount">0 / 6000</span>
+              </div>
+              <div class="scan-inline" id="toolScanBox">
+                <div class="scan-entry">
+                  <div class="scan-inline-row">
+                    <button type="button" class="btn btn-sm" id="toolScanBtn"><svg><use href="#i-camera"/></svg>拍照导入原文</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="toolScanRotate" hidden>旋转 90°</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="toolScanRetry" hidden>重试识别</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="toolScanClear" hidden>移除照片</button>
+                    <span class="scan-inline-hint">拍照、相册、拖拽或 Ctrl+V 粘贴</span>
+                  </div>
+                  <input type="file" id="toolScanFile" accept="image/jpeg,image/png,image/webp" hidden />
+                  <div class="tool-status scan-status" id="toolScanStatus" role="status" aria-live="polite" hidden></div>
+                  <div class="scan-preview compact" id="toolScanPreview" hidden>
+                    <img id="toolScanImg" alt="待识别的阅读原文照片预览" />
+                    <span>照片会发送到 Qoder Cloud Agents 识别。请先遮住姓名和学号。</span>
+                  </div>
+                </div>
+                <div class="scan-unavailable" id="toolScanUnavailable" role="status" hidden>
+                  <span>拍照识别暂不可用，可手动输入。</span>
+                  <button type="button" class="btn btn-sm btn-ghost" id="toolScanCapabilityRetry" hidden>重试</button>
+                </div>
+              </div>
+              <textarea id="toolInput" spellcheck="false" aria-label="阅读原文输入框" placeholder="在此粘贴四六级阅读原文。"></textarea>
+              <div class="mini-actions">
+                <button type="button" class="btn btn-sm" id="toolSampleBtn"><svg><use href="#i-file"/></svg>载入原创文章</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="toolClearBtn"><svg><use href="#i-trash"/></svg>清空</button>
+              </div>
+              <div class="tool-actions">
+                <button type="button" class="btn" id="toolTransBtn"><svg><use href="#i-translate"/></svg>全文翻译</button>
+                <button type="button" class="btn" id="toolVocabBtn"><svg><use href="#i-vocab"/></svg>重点生词</button>
+                <button type="button" class="btn" id="toolGrammarBtn"><svg><use href="#i-branch"/></svg>长难句</button>
+              </div>
+              <p class="submit-note">按需加载 · 长材料自动分段 · 失败可单独重试</p>
+              <div class="mode-badge" id="toolModeBadge" data-mode="down">云端解析暂不可用</div>
+            </div>
+          </section>
+
+          <section class="results" aria-label="阅读工具结果">
+            <div class="card result-bar show" id="toolBar">
+              <div class="meta"><span class="tag" id="toolTag">按需加载</span><span id="toolMeta"></span></div>
+              <button type="button" class="btn btn-ok" id="toolExportBtn" disabled><svg><use href="#i-download"/></svg>导出默写清单</button>
+              <button type="button" class="btn" id="toolCopyBtn"><svg><use href="#i-copy"/></svg>复制结果</button>
+              <button type="button" class="btn btn-ghost" id="toolResetBtn"><svg><use href="#i-refresh"/></svg>清空结果</button>
+            </div>
+
+            <article class="card section tool-section" id="tool-sec-translation">
+              <div class="card-head">
+                <span class="chip t"><svg><use href="#i-translate"/></svg></span>
+                <div><h2>全文翻译</h2><p class="hint">分段加载 · 已加载部分会保留</p></div>
+                <span class="grow"></span>
+                <button type="button" class="btn btn-sm btn-ghost" id="tool-retry-translation" hidden><svg><use href="#i-refresh"/></svg>重试失败段</button>
+              </div>
+              <div class="card-body">
+                <div class="tool-status" id="tool-status-translation"></div>
+                <div class="md" id="tool-body-translation"></div>
+              </div>
+            </article>
+
+            <article class="card section tool-section" id="tool-sec-vocab">
+              <div class="card-head">
+                <span class="chip v"><svg><use href="#i-vocab"/></svg></span>
+                <div><h2>重点生词</h2><p class="hint">音标 + 释义 · 考纲词优先</p></div>
+                <span class="grow"></span>
+                <button type="button" class="btn btn-sm btn-ghost" id="tool-retry-vocab" hidden><svg><use href="#i-refresh"/></svg>重试</button>
+              </div>
+              <div class="card-body">
+                <div class="tool-status" id="tool-status-vocab"></div>
+                <div class="md" id="tool-body-vocab"></div>
+              </div>
+            </article>
+
+            <article class="card section tool-section" id="tool-sec-grammar">
+              <div class="card-head">
+                <span class="chip s"><svg><use href="#i-branch"/></svg></span>
+                <div><h2>长难句拆解</h2><p class="hint">主干 · 从句 · 难点</p></div>
+                <span class="grow"></span>
+                <button type="button" class="btn btn-sm btn-ghost" id="tool-retry-grammar" hidden><svg><use href="#i-refresh"/></svg>重试</button>
+              </div>
+              <div class="card-body">
+                <div class="tool-status" id="tool-status-grammar"></div>
+                <div class="md" id="tool-body-grammar"></div>
+              </div>
+            </article>
+          </section>
+        </div>
+      </div>
+
+      <footer class="foot">
+        <div class="line">
+          <svg width="15" height="15"><use href="#i-book"/></svg>
+          <span>四六级阅读工具 · 翻译、生词与长难句</span>
+        </div>
+        <p style="margin:6px 0 0">阅读草稿保存在本浏览器。使用云端功能时，所提交的文字或照片会发送到 Qoder Cloud Agents。</p>
+      </footer>
+    </section>
+
     <!-- ==================== 参考估分 ==================== -->
     <section class="view view-estimator" id="view-estimator" role="tabpanel" aria-labelledby="tab-estimator">
       <div class="disclaimer-banner" role="note">
@@ -379,7 +462,7 @@
             </summary>
             <ol>
               <li>选择 <b>四级 / 六级</b>，填写听力与阅读各题型的<b>答对题数</b>。</li>
-              <li>写作与翻译可选 <b>自评档位</b>，或粘贴文本 / <b>拍照识别手写答题</b>，由 <b>AI 给出语言反馈</b>。</li>
+              <li>写作与翻译可选 <b>自评档位</b>，或粘贴文本 / <b>拍照识别手写答题</b>，由 <b>云端给出语言反馈</b>。</li>
               <li>查看分模块<b>参考区间</b>、<b>距 425 参考目标的参考差</b>与算法限制。</li>
               <li>可获取基于<b>内置资料库</b>的备考建议（不是个性化提分承诺）。</li>
             </ol>
@@ -412,7 +495,7 @@
                 <legend><svg width="16" height="16"><use href="#e-i-write"/></svg> 写作 <span class="legend-max">估算上限 106</span></legend>
                 <div class="mode-seg" data-target="writing" role="group" aria-label="写作评分方式">
                   <button type="button" data-mode="band" aria-pressed="true">自评档位</button>
-                  <button type="button" data-mode="ai" aria-pressed="false">AI 语言反馈</button>
+                  <button type="button" data-mode="ai" aria-pressed="false">语言反馈</button>
                 </div>
                 <div class="band-seg" data-target="writing" role="group" aria-label="写作档位">
                   <button type="button" data-band="low" aria-pressed="false">低档</button>
@@ -442,7 +525,7 @@
                       <button type="button" class="btn btn-sm btn-ghost" id="est-writingScanCapabilityRetry" hidden>重试</button>
                     </div>
                   </div>
-                  <textarea id="est-writingText" maxlength="4000" placeholder="粘贴作文全文以获取 AI 语言反馈。"></textarea>
+                  <textarea id="est-writingText" maxlength="4000" placeholder="粘贴作文全文以获取语言反馈。"></textarea>
                   <textarea id="est-writingPrompt" class="material-input" maxlength="2000" placeholder="可选：粘贴本次作文题目，才能判断是否切题…"></textarea>
                   <p class="ai-hint">缺少作文题目时，只做语言反馈，不判断切题与论点覆盖。</p>
                 </div>
@@ -452,7 +535,7 @@
                 <legend><svg width="16" height="16"><use href="#e-i-trans"/></svg> 翻译 <span class="legend-max">估算上限 106</span></legend>
                 <div class="mode-seg" data-target="translation" role="group" aria-label="翻译评分方式">
                   <button type="button" data-mode="band" aria-pressed="true">自评档位</button>
-                  <button type="button" data-mode="ai" aria-pressed="false">AI 语言反馈</button>
+                  <button type="button" data-mode="ai" aria-pressed="false">语言反馈</button>
                 </div>
                 <div class="band-seg" data-target="translation" role="group" aria-label="翻译档位">
                   <button type="button" data-band="low" aria-pressed="false">低档</button>
@@ -482,7 +565,7 @@
                       <button type="button" class="btn btn-sm btn-ghost" id="est-translationScanCapabilityRetry" hidden>重试</button>
                     </div>
                   </div>
-                  <textarea id="est-translationText" maxlength="4000" placeholder="粘贴英文译文以获取 AI 语言反馈。"></textarea>
+                  <textarea id="est-translationText" maxlength="4000" placeholder="粘贴英文译文以获取语言反馈。"></textarea>
                   <textarea id="est-translationSource" class="material-input" maxlength="2000" placeholder="可选：粘贴翻译中文原文，才能判断信息覆盖与漏译…"></textarea>
                   <p class="ai-hint">缺少中文原文时，只做语言反馈，不判断信息覆盖。</p>
                 </div>
@@ -491,7 +574,7 @@
               <button type="submit" class="btn btn-primary btn-lg" id="est-estimateBtn">
                 <svg><use href="#e-i-target"/></svg><span id="est-estimateLabel">开始估分</span>
               </button>
-              <p class="submit-note">自评估分在本机计算。使用 AI 时，提交的文字、照片或估分信息会发送到 Qoder Cloud Agents。</p>
+              <p class="submit-note">自评估分在本机计算。使用云端功能时，提交的文字、照片或估分信息会发送到 Qoder Cloud Agents。</p>
             </div>
           </form>
         </div>
@@ -533,7 +616,7 @@
 
           <div class="card result-bar" id="est-resultBar">
             <div class="meta"><span class="tag" id="est-resultTag">估分完成</span><span id="est-resultMeta"></span></div>
-            <button type="button" class="btn btn-sm" id="est-recommendBtn"><svg><use href="#e-i-spark"/></svg> 获取备考建议</button>
+            <button type="button" class="btn btn-sm" id="est-recommendBtn"><svg><use href="#e-i-book"/></svg> 获取备考建议</button>
             <button type="button" class="btn btn-sm btn-ghost" id="est-reestimateBtn"><svg><use href="#e-i-refresh"/></svg> 重新估分</button>
           </div>
 
@@ -572,7 +655,7 @@
           <section class="card section" id="est-aiCommentCard">
             <div class="card-head">
               <span class="chip v"><svg><use href="#e-i-write"/></svg></span>
-              <div><h2>AI 写译反馈</h2><p class="hint">满分各 15 分 · 缺少材料时只评语言</p></div>
+              <div><h2>写译语言反馈</h2><p class="hint">满分各 15 分 · 缺少材料时只评语言</p></div>
             </div>
             <div class="card-body"><div id="est-aiCommentBody" class="ai-comments"></div></div>
           </section>
@@ -601,6 +684,6 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
 
-  <script type="module" src="app.js"></script>
+  <script src="startup.js" defer></script>
 </body>
 </html>

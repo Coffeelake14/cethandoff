@@ -25,7 +25,9 @@ const send = (method, params = {}) => new Promise((resolve, reject) => {
 });
 async function evaluate(expression) {
   const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+  if (result.exceptionDetails) {
+    throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  }
   return result.result.value;
 }
 async function waitFor(expression, label) {
@@ -101,6 +103,8 @@ try {
   await send('HeapProfiler.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: base });
+  await waitFor(`document.readyState === 'complete' && document.body.dataset.view === 'command' && !document.getElementById('stationSwitcherPop').hidden`, 'level prompt ready');
+  await click('#stationSwitcherPop [data-exam-level=CET4]');
   await waitFor(`document.readyState !== 'loading' && document.querySelectorAll('.graph-node').length === 13`, 'command center ready');
   await delay(500);
 
@@ -158,7 +162,7 @@ try {
   const cycleStarted = performance.now();
   const cycleHeap = [];
   for (let index = 0; index < 3; index++) {
-    await click('#commandReturn');
+    await click('#tab-writing');
     await click('#tab-estimator');
     await click('#tab-command');
     await delay(200);
@@ -178,7 +182,6 @@ try {
       nodeCount: document.querySelectorAll('#graphNodes .graph-node').length,
       deckCount: document.querySelectorAll('.machine-deck').length,
       tab: document.body.dataset.view,
-      mode: document.body.dataset.mode,
     };
   })()`);
   const after = await heapGc();

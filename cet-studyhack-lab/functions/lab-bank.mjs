@@ -79,7 +79,7 @@ const BANK = [
     question: {
       stem: 'What did the small study suggest about exercise?',
       options: [
-        { key: 'A', text: 'Exercise can cure depression in all cases.' },
+        { key: 'A', text: 'Reduced stress released chemicals that caused the volunteers to exercise.' },
         { key: 'B', text: 'Physical activity may reduce stress through chemicals.' },
         { key: 'C', text: 'Walking for thirty minutes makes everyone calmer.' },
         { key: 'D', text: 'People with serious symptoms should stop exercising.' },
@@ -89,10 +89,10 @@ const BANK = [
     evidence: ['s3'],
     traps: {
       A: {
-        type: 'not_supported',
-        diff: { left: 'reduce stress', right: 'cure depression in all cases' },
-        hint: '原文对“治愈抑郁”是肯定、否定还是保留？',
-        explanation: '原文明确说研究没有证明运动能治愈抑郁，选项把未经证实的结论说成事实，并夸大为 all cases，属于无中生有。',
+        type: 'causal_inversion',
+        diff: { left: 'chemicals that reduce stress', right: 'Reduced stress released chemicals' },
+        hint: '按原文标出运动和压力减轻的先后关系。',
+        explanation: '原文说运动可能促成压力减轻，选项反过来称压力减轻促成运动。',
       },
       C: {
         type: 'scope_expansion',

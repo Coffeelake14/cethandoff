@@ -4,20 +4,6 @@
    ============================================================ */
 [hidden] { display: none !important; }
 
-.lab-subnav {
-  display: flex; width: fit-content; gap: 6px; margin: 0 auto var(--gap);
-  padding: 5px; border-radius: var(--r-pill);
-  background: var(--accent-soft); border: 1px solid var(--site-border);
-}
-.lab-subnav .subtab {
-  appearance: none; border: 0; background: transparent;
-  padding: 8px 20px; border-radius: var(--r-pill);
-  font-family: inherit; font-size: calc(13.5px * var(--site-type, 1)); font-weight: 700;
-  color: var(--site-muted); cursor: pointer; transition: all var(--dur);
-}
-.lab-subnav .subtab[aria-selected="true"] { background: var(--site-surface); color: var(--accent-deep); box-shadow: var(--shadow-sm); }
-.lab-subnav .subtab:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--accent-glow); }
-
 .lab-hero {
   display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--gap);
   align-items: center; padding: calc(30px * var(--site-space, 1)) calc(32px * var(--site-space, 1));
@@ -316,20 +302,20 @@ mark.uncertain { background: color-mix(in srgb, var(--warn) 24%, transparent); c
 }
 
 /* detailed grade report */
-.view-estimator .grade-detail { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--site-border); }
-.view-estimator .grade-detail-head { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(11.5px * var(--site-type, 1)); font-weight: 700; color: var(--site-muted); margin-bottom: 6px; }
-.view-estimator .grade-errors { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.view-estimator .ge-item { padding: 8px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--site-bg) 45%, var(--site-surface)); border: 1px solid var(--site-border); font-size: calc(12px * var(--site-type, 1)); line-height: 1.65; }
-.view-estimator .ge-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.view-estimator .ge-type { font-size: calc(10.5px * var(--site-type, 1)); font-weight: 700; color: var(--bad); background: var(--bad-soft); padding: 1px 7px; border-radius: var(--r-pill); }
-.view-estimator .ge-top mark { background: color-mix(in srgb, var(--bad) 18%, transparent); color: inherit; padding: 0 2px; border-radius: 3px; }
-.view-estimator .ge-fix { margin-top: 4px; color: var(--ok); }
-.view-estimator .ge-note { margin-top: 2px; color: var(--site-muted); font-size: calc(11.5px * var(--site-type, 1)); }
-.view-estimator .grade-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.view-estimator .gs-chip { font-size: calc(10.5px * var(--site-type, 1)); padding: 2px 8px; border-radius: var(--r-pill); background: var(--warn-soft); color: var(--warn); }
-.view-estimator .grade-suggest { margin-top: 8px; font-size: calc(12px * var(--site-type, 1)); line-height: 1.7; }
-.view-estimator .grade-suggest ul { margin: 4px 0 0; padding-left: 18px; }
-.view-estimator .grade-usage { margin-top: 10px; font-size: calc(11px * var(--site-type, 1)); color: var(--site-muted); text-align: right; }
+:is(.view-estimator, #view-writing) .grade-detail { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--site-border); }
+:is(.view-estimator, #view-writing) .grade-detail-head { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(11.5px * var(--site-type, 1)); font-weight: 700; color: var(--site-muted); margin-bottom: 6px; }
+:is(.view-estimator, #view-writing) .grade-errors { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+:is(.view-estimator, #view-writing) .ge-item { padding: 8px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--site-bg) 45%, var(--site-surface)); border: 1px solid var(--site-border); font-size: calc(12px * var(--site-type, 1)); line-height: 1.65; }
+:is(.view-estimator, #view-writing) .ge-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+:is(.view-estimator, #view-writing) .ge-type { font-size: calc(10.5px * var(--site-type, 1)); font-weight: 700; color: var(--bad); background: var(--bad-soft); padding: 1px 7px; border-radius: var(--r-pill); }
+:is(.view-estimator, #view-writing) .ge-top mark { background: color-mix(in srgb, var(--bad) 18%, transparent); color: inherit; padding: 0 2px; border-radius: 3px; }
+:is(.view-estimator, #view-writing) .ge-fix { margin-top: 4px; color: var(--ok); }
+:is(.view-estimator, #view-writing) .ge-note { margin-top: 2px; color: var(--site-muted); font-size: calc(11.5px * var(--site-type, 1)); }
+:is(.view-estimator, #view-writing) .grade-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+:is(.view-estimator, #view-writing) .gs-chip { font-size: calc(10.5px * var(--site-type, 1)); padding: 2px 8px; border-radius: var(--r-pill); background: var(--warn-soft); color: var(--warn); }
+:is(.view-estimator, #view-writing) .grade-suggest { margin-top: 8px; font-size: calc(12px * var(--site-type, 1)); line-height: 1.7; }
+:is(.view-estimator, #view-writing) .grade-suggest ul { margin: 4px 0 0; padding-left: 18px; }
+:is(.view-estimator, #view-writing) .grade-usage { margin-top: 10px; font-size: calc(11px * var(--site-type, 1)); color: var(--site-muted); text-align: right; }
 
 /* ---------- lab responsive ---------- */
 @media (max-width: 1080px) {
@@ -342,8 +328,6 @@ mark.uncertain { background: color-mix(in srgb, var(--warn) 24%, transparent); c
   .preset-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .lab-hero { padding: 22px; }
   .lh-facts { grid-template-columns: 1fr; }
-  .lab-subnav { width: 100%; }
-  .lab-subnav .subtab { flex: 1; }
 }
 @media (max-width: 560px) {
   .lab-hero h2 { font-size: calc(20px * var(--site-type, 1)); }

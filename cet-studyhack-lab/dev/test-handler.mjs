@@ -8,7 +8,7 @@ import { __resetResourceCache } from '../functions/resources.mjs';
 import { consumeSSE } from '../functions/sse.mjs';
 import { computeEstimate } from '../web/engine.js';
 import { createFakeCloud } from './fake-cloud.mjs';
-import { FIXTURE_SCAN_WRITING, FIXTURE_SCAN_TRANSLATION } from './fixture.mjs';
+import { FIXTURE_SCAN_READING, FIXTURE_SCAN_WRITING, FIXTURE_SCAN_TRANSLATION } from './fixture.mjs';
 
 __resetResourceCache();
 process.env.CET_SCAN_MODEL = 'fixture-model';
@@ -428,6 +428,25 @@ const ok = name => { passed++; console.log(`  ok  ${name}`); };
   assert.match(result.student_answer, /With the fast development/);
   assert.equal(result.questions.length, 0);
   ok('structured translation scan separates Chinese source and English answer');
+}
+
+{
+  const reading = JSON.parse(FIXTURE_SCAN_READING);
+  delete reading.text;
+  const withPartialModelJson = createAppHandler({
+    cloud: createFakeCloud({ delayMs: 1, reply: () => JSON.stringify(reading) }),
+    gate: testGate,
+  });
+  const frames = await collect(await withPartialModelJson(new Request('http://local/functions/v1/app?action=scan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: 'reading', structured: true, image: PNG_1PX, mediaType: 'image/png' }),
+  })));
+  const result = frames.find(frame => frame.type === 'result');
+  assert.ok(result.text.includes(reading.passage));
+  assert.equal(result.questions.length, 2);
+  assert.equal(frames.at(-1).state, 'completed');
+  ok('structured reading scan recovers when the model omits the full transcript');
 }
 
 // 18e. the same image is served from the short-lived result cache
